@@ -205,6 +205,7 @@ function render() {
   if (bq[current]) {
     document.getElementById('panel').innerHTML = `<div class="stop"><b>Circuit ${current} non affiché.</b><br>La structure du fichier est inattendue : ${esc(bq[current])}.<br>Pour ne pas afficher de valeurs fausses, ce circuit est masqué. Contrôle les réglages directement sur le wagon.</div>`;
     document.getElementById('guide').classList.add('hidden');
+    carteRendu();   // la carte se range aussi : rien n'est dessiné pour un circuit masqué
     return;
   }
   const plots = s.circuits[current] || [];
