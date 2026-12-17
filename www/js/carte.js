@@ -101,13 +101,51 @@ function construireCarte(fond) {
     // pas de vue ici : cadrer() la donne, sans charger d'abord toute la France
   }
   calque = L.layerGroup().addTo(carte);
-  carte.on('click', e => {
-    if (mode !== 'trace') return;
-    setCircuit(current, c => { c.fond = carteFond; (c.trajet = c.trajet || []).push([+e.latlng.lat.toFixed(7), +e.latlng.lng.toFixed(7)]); });
-    dessiner();
-  });
+  brancherTrace();
   carte.on('popupclose', () => { popupOuvert = null; });
   dejaCadre = '';
+}
+
+// ---------- tracé du trajet au doigt ----------
+// En mode tracé, un doigt dessine le trajet d'un trait continu (un simple appui ajoute un point),
+// deux doigts zooment et déplacent la carte. Chaque trait se raccroche à la fin du trajet existant.
+let trait = null, traitLigne = null, annulPile = [];
+const rond = ll => [+ll.lat.toFixed(7), +ll.lng.toFixed(7)];
+function brancherTrace() {
+  const el = carte.getContainer();
+  el.addEventListener('pointerdown', e => {
+    if (mode !== 'trace' || e.target.closest('.leaflet-control')) return;
+    if (trait) { annulerTrait(); return; }          // deuxième doigt : on laisse zoomer
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    trait = { id: e.pointerId, px: [carte.mouseEventToContainerPoint(e)] };
+    traitLigne = L.polyline([carte.containerPointToLatLng(trait.px[0])], { color: coul(current), weight: 5, opacity: .9, interactive: false }).addTo(carte);
+  });
+  el.addEventListener('pointermove', e => {
+    if (!trait || e.pointerId !== trait.id) return;
+    const p = carte.mouseEventToContainerPoint(e), der = trait.px[trait.px.length - 1];
+    if (p.distanceTo(der) < 5) return;
+    trait.px.push(p);
+    traitLigne.addLatLng(carte.containerPointToLatLng(p));
+  });
+  const fin = e => {
+    if (!trait || e.pointerId !== trait.id) return;
+    // trait simplifié (écart de 3 px max) pour garder peu de points ; un appui seul donne un point
+    const px = trait.px.length > 2 ? L.LineUtil.simplify(trait.px, 3) : trait.px.slice(0, trait.px.length > 1 && trait.px[0].distanceTo(trait.px[1]) > 10 ? 2 : 1);
+    const pts = px.map(p => rond(carte.containerPointToLatLng(p)));
+    annulerTrait();
+    setCircuit(current, c => { c.fond = carteFond; c.trajet = c.trajet || []; annulPile.push(c.trajet.length); c.trajet.push(...pts); });
+    render();
+  };
+  el.addEventListener('pointerup', fin);
+  el.addEventListener('pointercancel', () => annulerTrait());
+}
+function annulerTrait() {
+  if (traitLigne) traitLigne.remove();
+  trait = null; traitLigne = null;
+}
+function modeTrace(on) {
+  mode = on ? 'trace' : null;
+  annulPile = [];
 }
 
 // ---------- dessin ----------
@@ -162,7 +200,7 @@ function dessiner() {
   for (const n of nums) {
     const cur = n === current, plots = s.circuits[n], tr = cCircuit(n).trajet || [];
     if (tr.length > 1) L.polyline(tr, { color: coul(n), weight: cur ? 5 : 3, opacity: cur ? .9 : .5, dashArray: cur ? null : '6 6', interactive: false }).addTo(calque);
-    if (cur && mode === 'trace') tr.forEach((ll, k) => L.circleMarker(ll, { radius: k ? 4 : 7, color: '#fff', weight: 2, fillColor: coul(n), fillOpacity: 1, interactive: false }).addTo(calque));
+    if (cur && mode === 'trace') tr.slice(0, 1).forEach((ll, k) => L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: coul(n), fillOpacity: 1, interactive: false }).addTo(calque));
     const done = doneSet(n), ps = positions(n, plots);
     ps.forEach((x, i) => {
       if (!x) { if (cur) horsCarte.push(i); return; }
@@ -177,11 +215,11 @@ function dessiner() {
   // état et aide
   const plots = s.circuits[current] || [], tr = cCircuit(current).trajet || [];
   let msg = '';
-  if (mode === 'trace') msg = tr.length ? `Trajet : ${tr.length} points${estPlan(carteFond) ? '' : ', ' + Math.round(longueur(tr)) + ' m'}. Continue à toucher la carte dans le sens du wagon.`
-    : 'Touche la carte à l\'endroit du plot 0 (station), puis le long du trajet du wagon, dans son sens de marche.';
+  if (mode === 'trace') msg = tr.length ? `${estPlan(carteFond) ? 'Trajet commencé' : 'Trajet : ' + Math.round(longueur(tr)) + ' m'}. Continue au doigt, le trait repart du bout du trajet.`
+    : 'Dessine le trajet du wagon au doigt, d\'un trait, en partant du plot 0 (station) dans son sens de marche. Deux doigts pour zoomer ou déplacer la carte.';
   else if (mode === 'deplace') msg = 'Fais glisser un plot du circuit à sa vraie place. Il reste à cet endroit, même si tu retraces le trajet.';
-  else if (!tr.length && !Object.keys(cCircuit(current).pos || {}).length) msg = estPlan(carteFond) ? 'Touche « Tracer le trajet » pour dessiner le parcours du wagon sur le plan.'
-    : 'Touche « Ma position » ou colle les coordonnées GPS de la ferme, zoome dessus puis « Tracer le trajet ».';
+  else if (!tr.length && !Object.keys(cCircuit(current).pos || {}).length) msg = estPlan(carteFond) ? 'Touche « Dessiner le trajet » pour dessiner le parcours du wagon sur le plan.'
+    : 'Touche « Ma position » ou colle les coordonnées GPS de la ferme, zoome dessus puis « Dessiner le trajet ».';
   if (horsCarte.length && tr.length) {
     const D = cumul(plots), reste = D[horsCarte[0]] - longueur(tr);
     msg += ` ${horsCarte.length} plot${horsCarte.length > 1 ? 's' : ''} pas encore sur la carte` + (estPlan(carteFond) ? '.' : ` : trajet trop court d'environ ${Math.max(1, Math.round(reste))} m.`);
@@ -219,7 +257,7 @@ function majOutils() {
   $('cIgn').classList.toggle('hidden', plan);
   $('cPlanDel').classList.toggle('hidden', !plan);
   $('cTrace').classList.toggle('on', mode === 'trace');
-  $('cTrace').textContent = mode === 'trace' ? 'Fini' : 'Tracer le trajet';
+  $('cTrace').textContent = mode === 'trace' ? 'Fini' : 'Dessiner le trajet';
   $('cDep').classList.toggle('on', mode === 'deplace');
   $('cDep').textContent = mode === 'deplace' ? 'Fini' : 'Déplacer des plots';
   const cc = cCircuit(current);
@@ -247,6 +285,10 @@ function carteRendu() {
   if (!carte || f !== carteFond) { mode = null; construireCarte(f); }
   else carte.invalidateSize();
   cadrer();
+  // en mode tracé, un doigt dessine : la carte ne se déplace qu'à deux doigts
+  if (mode === 'trace') carte.dragging.disable(); else carte.dragging.enable();
+  // sans ça, le navigateur prend le doigt pour faire défiler la page et coupe le trait
+  carte.getContainer().classList.toggle('trace', mode === 'trace');
   majOutils();
   dessiner();
   majCache();
@@ -259,9 +301,14 @@ function carteReset() {
 
 $('vTab').onclick = () => { vue = 'table'; mode = null; render(); };
 $('vCarte').onclick = () => { vue = 'carte'; render(); $('vCarte').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
-$('cTrace').onclick = () => { mode = mode === 'trace' ? null : 'trace'; render(); };
+$('cTrace').onclick = () => { modeTrace(mode !== 'trace'); render(); };
 $('cDep').onclick = () => { mode = mode === 'deplace' ? null : 'deplace'; render(); };
-$('cUndo').onclick = () => { setCircuit(current, c => { (c.trajet || []).pop(); }); render(); };
+// Annuler : retire le dernier trait dessiné (ou le dernier point s'il n'y a plus de trait en mémoire)
+$('cUndo').onclick = () => {
+  const n = annulPile.pop();
+  setCircuit(current, c => { c.trajet = c.trajet || []; if (n === undefined) c.trajet.pop(); else c.trajet.length = n; });
+  render();
+};
 $('cAuto').onclick = () => { if (confirm('Remettre tous les plots du circuit ' + current + ' à leur place calculée par la distance ?')) { setCircuit(current, c => { delete c.pos; }); render(); } };
 $('cEff').onclick = () => { if (confirm('Effacer le trajet et les plots déplacés du circuit ' + current + ' ?')) { setCircuit(current, c => { delete c.trajet; delete c.pos; }); mode = null; render(); } };
 
