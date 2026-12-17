@@ -308,14 +308,14 @@ function render() {
   const plots = s.circuits[current] || [];
   const old = c ? (c.circuits[current] || []) : null;
   const cols = [['type','Type de plot'],['vitesse','Vitesse'],['attente',"Temps d'attente (s)"],['cote','Côté de déchargement'],['profil','Profil de sécurité'],['lame','Activation lame'],['tel','Badge']];
-  let h = '<table><tr><th>N° du plot</th>' + cols.map(x => `<th>${x[1]}</th>`).join('') + '<th>Remarques</th></tr>';
+  let h = '<table><tr><th>N° du plot</th><th>Lot</th>' + cols.map(x => `<th>${x[1]}</th>`).join('') + '<th>Remarques</th></tr>';
   const n = Math.max(plots.length, old ? old.length : 0);
   for (let i = 0; i < n; i++) {
     const p = plots[i], o = old ? old[i] : null;
-    if (!p) { h += `<tr><td>${i}</td><td class="chg" colspan="${cols.length}">Plot supprimé (était ${o.type}, badge ${o.tel})</td><td></td></tr>`; continue; }
+    if (!p) { h += `<tr><td>${i}</td><td></td><td class="chg" colspan="${cols.length}">Plot supprimé (était ${o.type}, badge ${o.tel})</td><td></td></tr>`; continue; }
     const w = checks(p, plots, i);
     const cl = [p.badge === hl ? 'hl' : '', doneSet(current).has(i) ? 'ok' : '', guide && i === nextExpected() ? 'next' : ''].join(' ').trim();
-    h += `<tr data-i="${i}"${cl ? ` class="${cl}"` : ''}><td>${i}</td>`;
+    h += `<tr data-i="${i}"${cl ? ` class="${cl}"` : ''}><td>${i}</td><td class="lotc">${lotCase(s, current, i)}</td>`;
     for (const [k] of cols) {
       let cls = w[k] ? 'warn' : '', val = p[k] === '' ? '' : p[k];
       if (old) {
@@ -348,23 +348,32 @@ function render() {
 // ---- Lots ----
 // Remarques d'un lot : chevauchement avec un autre lot, bornes sur un plot qui n'est pas de type Lot
 function lotRemarques(l, lots, s) {
-  const r = [], pl = s.circuits[l.circuit];
-  for (const o of lots) if (o !== l && o.circuit === l.circuit && o.debut < l.fin && l.debut < o.fin) r.push('chevauche le lot ' + o.n);
-  if (pl[l.debut].type !== 'Lot') r.push(`plot ${l.debut} de type ${pl[l.debut].type}`);
+  const r = [];
+  for (const o of lots) if (o !== l && o.circuit === l.circuit && o.debut < l.fin && l.debut < o.fin) r.push('Chevauche le lot ' + o.n);
   return r;
 }
 const lotBadges = (l, s) => s.circuits[l.circuit].slice(l.debut, l.fin + 1).map(p => p.tel);
 function lotsHtml(s) {
-  if (!s.lots) return '<div class="stop">Lots non disponibles pour cette sauvegarde. Si le wagon a été enregistré avant la mise à jour qui ajoute les lots, ouvre à nouveau ses fichiers .ims.</div>';
-  if (!s.lots.length) return '<p>Aucun lot programmé dans cette sauvegarde.</p>';
-  let h = '<p class="lotNote">Touche un lot pour voir ses plots dans le tableau. Le poids est la valeur brute du fichier : son unité reste à vérifier sur l\'écran du wagon.</p>'
-    + '<table class="lots"><tr><th>Lot</th><th>Circuit</th><th>Plot de début</th><th>Plot de fin</th><th>Badges</th><th>Poids (à vérifier)</th><th>Remarques</th></tr>';
-  for (const l of s.lots) {
-    const rem = lotRemarques(l, s.lots, s);
-    h += `<tr data-c="${l.circuit}" data-p="${l.debut}"${l.circuit === current ? ' class="cur"' : ''}><td>${l.n}</td><td>${esc(cLabel(l.circuit))}</td><td>${l.debut}</td><td>${l.fin}</td>`
-      + `<td class="bdg">${lotBadges(l, s).join('<br>')}</td><td>${l.poids}</td><td class="${rem.length ? 'warn' : ''}">${esc(rem.join(' · '))}</td></tr>`;
+  if (!s.lots) return '<div class="stop">Rouvre les fichiers .ims de ce wagon pour voir ses lots.</div>';
+  if (!s.lots.length) return '<p>Aucun lot programmé.</p>';
+  let h = '';
+  for (const c of [...new Set(s.lots.map(l => l.circuit))].sort((a, b) => a - b)) {
+    h += `<h3>${esc(cLabel(c))}</h3><table class="lots"><tr><th>Lot</th><th>Du plot</th><th>Au plot</th><th></th></tr>`;
+    for (const l of s.lots.filter(l => l.circuit === c).sort((a, b) => a.debut - b.debut || a.n - b.n)) {
+      const rem = lotRemarques(l, s.lots, s);
+      h += `<tr data-c="${c}" data-p="${l.debut}"><td><b>Lot ${l.n}</b></td><td>${l.debut}</td><td>${l.fin}</td><td class="${rem.length ? 'warn' : ''}">${esc(rem.join(' · '))}</td></tr>`;
+    }
+    h += '</table>';
   }
-  return h + '</table>';
+  return h;
+}
+// Case "Lot" du tableau d'un circuit : début / fin des lots sur ce plot
+function lotCase(s, n, i) {
+  const ls = (s.lots || []).filter(l => l.circuit === n);
+  const t = [];
+  for (const l of ls) if (l.fin === i) t.push('Fin lot ' + l.n);
+  for (const l of ls) if (l.debut === i) t.push('<b>Début lot ' + l.n + '</b>');
+  return t.join('<br>');
 }
 // lots qui commencent à ce plot du circuit affiché
 const lotsDebut = (s, n, i) => (s.lots || []).filter(l => l.circuit === n && l.debut === i).map(l => l.n);
@@ -373,15 +382,15 @@ function addLotsSheet(wb, s) {
   const thin = { style:'thin', color:{ rgb:'808080' } }, border = { top:thin, bottom:thin, left:thin, right:thin };
   const head = { font:{ name:'Arial', sz:10, bold:true, color:{ rgb:'FFFFFF' } }, fill:{ fgColor:{ rgb:'1F3FA6' } }, alignment:{ horizontal:'center', wrapText:true }, border };
   const cell = { font:{ name:'Arial', sz:10 }, alignment:{ horizontal:'center', vertical:'center', wrapText:true }, border };
-  const rows = [['Lot','Circuit','Plot de début','Plot de fin','Badges','Poids (valeur brute, à vérifier)','Remarques']];
-  for (const l of s.lots) rows.push([l.n, cLabel(l.circuit), l.debut, l.fin, lotBadges(l, s).join('\n'), l.poids, lotRemarques(l, s.lots, s).join(' · ')]);
+  const rows = [['Lot','Circuit','Du plot','Au plot','Badges','Remarques']];
+  for (const l of [...s.lots].sort((a, b) => a.circuit - b.circuit || a.debut - b.debut)) rows.push([l.n, cLabel(l.circuit), l.debut, l.fin, lotBadges(l, s).join('\n'), lotRemarques(l, s.lots, s).join(' · ')]);
   const ws = XLSX.utils.aoa_to_sheet(rows);
-  for (let r = 0; r < rows.length; r++) for (let c = 0; c < 7; c++) {
+  for (let r = 0; r < rows.length; r++) for (let c = 0; c < 6; c++) {
     const ref = XLSX.utils.encode_cell({ r, c });
     if (!ws[ref]) ws[ref] = { t:'s', v:'' };
     ws[ref].s = r === 0 ? head : cell;
   }
-  ws['!cols'] = [{ wch:6 }, { wch:28 }, { wch:10 }, { wch:10 }, { wch:14 }, { wch:16 }, { wch:30 }];
+  ws['!cols'] = [{ wch:6 }, { wch:28 }, { wch:9 }, { wch:9 }, { wch:14 }, { wch:24 }];
   XLSX.utils.book_append_sheet(wb, ws, 'Lots');
 }
 
@@ -457,7 +466,7 @@ function exportXlsx() {
   const border = { top:thin, bottom:thin, left:thin, right:thin };
   const base = { font:{ name:'Arial', sz:10 }, alignment:{ horizontal:'center' }, border };
   const head = { font:{ name:'Arial', sz:10, bold:true, color:{ rgb:'FFFFFF' } }, fill:{ fgColor:{ rgb:'1F3FA6' } }, alignment:{ horizontal:'center' }, border };
-  const hdr = ['N° du plot','Type de plot','Vitesse',"Temps d'attente (s)",'Côté de déchargement','Profil de sécurité','Activation lame','Badge','Remarques'];
+  const hdr = ['N° du plot','Lot','Type de plot','Vitesse',"Temps d'attente (s)",'Côté de déchargement','Profil de sécurité','Activation lame','Badge','Remarques'];
   for (const n of Object.keys(s.circuits).map(Number).sort((a, b) => a - b)) {
     const plots = s.circuits[n];
     const rows = [
@@ -465,21 +474,21 @@ function exportXlsx() {
       ['Nom du circuit : ' + cName(n), '', 'Date : ' + (s.date ? s.date.toLocaleDateString('fr-FR') : ''), '', 'Opérateur :', '', 'Wagon : ' + serial],
       ['Ferme : ' + (meta().ferme || ''), '', 'Concession : ' + (meta().conc || '')],
       hdr,
-      ...plots.map((p, i) => [i, p.type, p.vitesse, p.attente, p.cote, p.profil, p.lame, p.tel, Object.values(checks(p, plots, i)).join(' · ')])
+      ...plots.map((p, i) => [i, lotCase(s, n, i).replace(/<br>/g, ' / ').replace(/<\/?b>/g, ''), p.type, p.vitesse, p.attente, p.cote, p.profil, p.lame, p.tel, Object.values(checks(p, plots, i)).join(' · ')])
     ];
     const ws = XLSX.utils.aoa_to_sheet(rows);
-    ws['!merges'] = [{ s:{ r:0, c:0 }, e:{ r:0, c:8 } }];
-    ws['!cols'] = [11,14,12,19,22,17,15,13,34].map(w => ({ wch:w }));
+    ws['!merges'] = [{ s:{ r:0, c:0 }, e:{ r:0, c:9 } }];
+    ws['!cols'] = [11,22,14,12,19,22,17,15,13,34].map(w => ({ wch:w }));
     ws['A1'].s = { font:{ name:'Arial', sz:14, bold:true }, alignment:{ horizontal:'center' } };
     for (const a of ['A2','C2','E2','G2','A3','C3']) if (ws[a]) ws[a].s = { font:{ name:'Arial', sz:10 } };
-    for (let c = 0; c < 9; c++) {
+    for (let c = 0; c < 10; c++) {
       ws[XLSX.utils.encode_cell({ r:3, c })].s = head;
       for (let r = 4; r < 4 + plots.length; r++) {
         const ref = XLSX.utils.encode_cell({ r, c });
         if (!ws[ref]) ws[ref] = { t:'s', v:'' };
         const st = JSON.parse(JSON.stringify(base));
         if ((r - 4) % 2) st.fill = { fgColor:{ rgb:'D9E1F2' } };
-        if (c === 8) { st.alignment = { horizontal:'left' }; st.font.color = { rgb:'B9770E' }; }
+        if (c === 9) { st.alignment = { horizontal:'left' }; st.font.color = { rgb:'B9770E' }; }
         ws[ref].s = st;
       }
     }

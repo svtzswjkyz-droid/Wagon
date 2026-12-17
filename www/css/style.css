@@ -142,3 +142,5 @@ input.meta { font-size:15px; padding:5px 7px; border:1px solid #c5cce0; border-r
 .lots tr.cur td { background:#e8eefc; font-weight:600; }
 .lots tr { cursor:pointer; }
 .lotNote { color:#555; font-size:14px; margin:8px 0; }
+.lotc { font-size:13px; white-space:nowrap; color:#1f3fa6; }
+.lots { max-width:600px; }
