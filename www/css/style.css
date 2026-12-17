@@ -70,7 +70,39 @@ input.meta { font-size:15px; padding:5px 7px; border:1px solid #c5cce0; border-r
 .memo button.del { background:none; color:var(--rouge); font-weight:normal; }
 .panel { overflow-x:auto; }
 .panel table { min-width:680px; }
+/* ---- carte ---- */
+.vue { display:flex; gap:0; margin-bottom:10px; }
+.vue button { background:#dfe4ef; color:var(--bleu); padding:10px 22px; font-size:15px; border-radius:0; }
+.vue button:first-child { border-radius:6px 0 0 6px; } .vue button:last-child { border-radius:0 6px 6px 0; }
+.vue button.on { background:var(--bleu); color:#fff; }
+.crow { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
+.crow button, #cFond { background:var(--clair); color:var(--bleu); padding:10px 14px; font-size:14px; min-height:42px; }
+#cFond { border:none; border-radius:4px; font-weight:bold; max-width:100%; }
+.crow button.on { background:var(--orange); color:#fff; }
+#cIgn { margin:0; }
+#cQ { font-size:15px; padding:9px; border:1px solid #c5cce0; border-radius:6px; width:200px; }
+#cMsg { font-size:14px; color:#7a4f00; min-height:1.2em; margin-bottom:6px; }
+#carteMap { height:65vh; min-height:320px; border-radius:6px; border:1px solid #c5cce0; background:#ddd; }
+#cLeg { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:8px; font-size:13px; }
+#cLeg span { cursor:pointer; padding:4px 0; } #cLeg span.on { font-weight:bold; }
+#cLeg i { display:inline-block; width:14px; height:14px; border-radius:50%; margin-right:5px; vertical-align:-2px; }
+.cache { margin-top:8px; font-size:13px; color:var(--gris); }
+.pl { width:100%; height:100%; border-radius:50%; background:var(--c); color:#fff; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.5);
+  display:flex; align-items:center; justify-content:center; font:bold 13px Arial, sans-serif; }
+.pl.autre { opacity:.75; border-width:2px; }
+.pl.main { border-style:dashed; }
+.pl.ok { background:#1e8449; }
+.pl.ok::after { content:'✓'; position:absolute; top:-9px; right:-7px; font-size:13px; color:#1e8449; background:#fff; border-radius:50%; width:16px; height:16px; line-height:16px; text-align:center; }
+.pl { position:relative; }
+.pl.next { background:var(--orange); animation:pouls 1.2s infinite; }
+@keyframes pouls { 0% { box-shadow:0 0 0 0 rgba(214,137,16,.8); } 100% { box-shadow:0 0 0 18px rgba(214,137,16,0); } }
+.bul { font-size:13px; line-height:1.45; }
+.bul .rem { margin-top:4px; }
+.bbtn { margin-top:6px; }
+.bbtn button { background:var(--bleu); color:#fff; padding:8px 12px; }
 @media (max-width:700px) {
+  #carteMap { height:60vh; }
+  #cQ { width:150px; }
   header { padding:10px 12px; gap:8px; }
   header h1 { width:100%; font-size:17px; }
   #lblDir { display:none; }

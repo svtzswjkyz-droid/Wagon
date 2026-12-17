@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Réglages circuits OptiWagon</title>
+<link rel="stylesheet" href="lib/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -47,16 +48,38 @@
       <div id="guide" class="hidden"></div>
       <div id="nfcRes"></div>
     </div>
+    <div class="vue"><button id="vTab" class="on">Tableau</button><button id="vCarte">Carte</button></div>
     <div class="tabs" id="tabs"></div>
     <div class="panel" id="panel"></div>
+    <div class="panel hidden" id="carteBox">
+      <div class="crow">
+        <select id="cFond" aria-label="Fond de carte"></select>
+        <input id="cPlanIn" type="file" accept="image/*" class="hidden">
+        <button id="cPlanDel" class="small del hidden">Retirer ce plan</button>
+        <span id="cIgn" class="crow"><input id="cQ" placeholder="Commune ou adresse"><button id="cGo">Aller</button><button id="cGps">Ma position</button></span>
+      </div>
+      <div class="crow">
+        <button id="cTrace">Tracer le trajet</button>
+        <button id="cUndo" class="hidden">Annuler le dernier point</button>
+        <button id="cDep">Déplacer des plots</button>
+        <button id="cAuto" class="hidden">Replacer par la distance</button>
+        <button id="cEff" class="small del hidden">Effacer le trajet</button>
+      </div>
+      <div id="cMsg"></div>
+      <div id="carteMap"></div>
+      <div id="cLeg"></div>
+      <div class="crow cache"><span id="cCache"></span><button id="cHors" class="small">Garder la ferme hors réseau</button><button id="cVider" class="small del hidden">Vider</button></div>
+    </div>
     <p class="note">Les cases orange signalent un réglage inhabituel à vérifier, pas forcément une erreur. En mode comparaison, les cases rouges montrent ce qui a changé, l'ancienne valeur barrée.</p>
   </div>
 </main>
 
 <div id="zoom" class="hidden"><img alt="Plaque signalétique"></div>
 <script src="lib/xlsx.bundle.js"></script>
+<script src="lib/leaflet/leaflet.js"></script>
 <script src="js/ims.js"></script>
 <script src="js/stockage.js"></script>
 <script src="js/app.js"></script>
+<script src="js/carte.js"></script>
 </body>
 </html>
