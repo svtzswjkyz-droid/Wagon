@@ -66,8 +66,30 @@ function parseIms(text, name) {
   else if (!VERSIONS_VERIFIEES.includes(version)) alertes.unshift(`Logiciel ${version} : le décodage n'a été vérifié que sur la version ${VERSIONS_VERIFIEES.join(', ')}. Contrôle quelques plots sur le wagon avant de te fier aux valeurs.`);
   if (!ts) alertes.push('Date de sauvegarde absente du fichier.');
   for (const n of Object.keys(bloques)) alertes.push(`Circuit ${n} non affiché, structure inattendue : ${bloques[n]}.`);
+  const lots = lireLots(lines, circuits, alertes);
   const date = ts ? new Date(ts * 1000) : null;
-  return { name, date, version, circuits, alertes, bloques };
+  return { name, date, version, circuits, alertes, bloques, lots };
+}
+
+// Ligne 302 : table des lots. Premier nombre à part (19 sur le wagon testé, sens inconnu),
+// puis 8 valeurs par lot, lot 1, 2, 3… dans l'ordre :
+// [circuit - 1, plot de début, plot de fin, ?, poids bas, poids haut, ?, ?]
+// Circuit et plots vérifiés (les lots s'enchaînent bout à bout sur des plots Lot).
+// Le poids est gardé en valeur brute : unité pas encore confirmée sur l'écran du wagon.
+// Un lot qui ne tombe pas dans un circuit lu correctement n'est pas affiché.
+function lireLots(lines, circuits, alertes) {
+  const q = lines.find(l => l[0] === '302');
+  if (!q) return null;
+  const v = q.slice(2).map(Number), lots = [];
+  if (v.some(x => !Number.isInteger(x) || x < 0 || x > 255)) { alertes.push('Table des lots illisible (ligne 302) : lots non affichés.'); return null; }
+  for (let k = 0; k + 8 <= v.length; k += 8) {
+    const r = v.slice(k, k + 8);
+    if (r.every(x => x === 0)) continue;
+    const n = k / 8 + 1, c = r[0] + 1, pl = circuits[c];
+    if (!pl || r[1] > r[2] || r[2] >= pl.length) { alertes.push(`Lot ${n} non affiché : il pointe vers le circuit ${c}, plots ${r[1]} à ${r[2]}, qui n'existe pas dans ce fichier.`); continue; }
+    lots.push({ n, circuit: c, debut: r[1], fin: r[2], poids: r[4] + 256 * r[5], raw: r });
+  }
+  return lots;
 }
 
 function checks(p, plots, i) {

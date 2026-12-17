@@ -277,6 +277,7 @@ function carteRendu() {
   const masque = !!(saves[+$('selMain').value].bloques || {})[current];
   const voirCarte = vue === 'carte' && !masque;
   $('vTab').classList.toggle('on', vue === 'table');
+  $('vLots').classList.toggle('on', vue === 'lots');
   $('vCarte').classList.toggle('on', vue === 'carte');
   $('panel').classList.toggle('hidden', voirCarte);
   $('carteBox').classList.toggle('hidden', !voirCarte);
@@ -300,6 +301,7 @@ function carteReset() {
 }
 
 $('vTab').onclick = () => { vue = 'table'; mode = null; render(); };
+$('vLots').onclick = () => { vue = 'lots'; mode = null; render(); };
 $('vCarte').onclick = () => { vue = 'carte'; render(); $('vCarte').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
 $('cTrace').onclick = () => { modeTrace(mode !== 'trace'); render(); };
 $('cDep').onclick = () => { mode = mode === 'deplace' ? null : 'deplace'; render(); };

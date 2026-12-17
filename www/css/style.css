@@ -136,3 +136,9 @@ input.meta { font-size:15px; padding:5px 7px; border:1px solid #c5cce0; border-r
 .depuis { border-radius:8px; padding:12px 14px; margin-bottom:12px; font-size:16px; border:3px solid; }
 .depuis.chg { background:#fdedec; border-color:var(--rouge); color:#7b241c; }
 .depuis.idem { background:#eafaf1; border-color:#1e8449; color:#145a32; }
+
+/* page Lots */
+.lots td.bdg { font-size:13px; text-align:left; }
+.lots tr.cur td { background:#e8eefc; font-weight:600; }
+.lots tr { cursor:pointer; }
+.lotNote { color:#555; font-size:14px; margin:8px 0; }

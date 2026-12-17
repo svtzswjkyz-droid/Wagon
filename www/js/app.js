@@ -296,6 +296,15 @@ function render() {
     carteRendu();   // la carte se range aussi : rien n'est dessiné pour un circuit masqué
     return;
   }
+  if (vue === 'lots') {
+    document.getElementById('panel').innerHTML = lotsHtml(s);
+    document.querySelectorAll('#panel tr[data-c]').forEach(tr => tr.onclick = () => {
+      current = +tr.dataset.c; vue = 'table'; render();
+      document.querySelector(`#panel tr[data-i="${tr.dataset.p}"]`)?.scrollIntoView({ block:'center', behavior:'smooth' });
+    });
+    renderGuide(); carteRendu();
+    return;
+  }
   const plots = s.circuits[current] || [];
   const old = c ? (c.circuits[current] || []) : null;
   const cols = [['type','Type de plot'],['vitesse','Vitesse'],['attente',"Temps d'attente (s)"],['cote','Côté de déchargement'],['profil','Profil de sécurité'],['lame','Activation lame'],['tel','Badge']];
@@ -335,6 +344,46 @@ function render() {
   if (rb) rb.onclick = () => { if (confirm('Décocher tous les plots du circuit ' + current + ' ?')) { setDone(current, []); render(); } };
 }
 
+
+// ---- Lots ----
+// Remarques d'un lot : chevauchement avec un autre lot, bornes sur un plot qui n'est pas de type Lot
+function lotRemarques(l, lots, s) {
+  const r = [], pl = s.circuits[l.circuit];
+  for (const o of lots) if (o !== l && o.circuit === l.circuit && o.debut < l.fin && l.debut < o.fin) r.push('chevauche le lot ' + o.n);
+  if (pl[l.debut].type !== 'Lot') r.push(`plot ${l.debut} de type ${pl[l.debut].type}`);
+  return r;
+}
+const lotBadges = (l, s) => s.circuits[l.circuit].slice(l.debut, l.fin + 1).map(p => p.tel);
+function lotsHtml(s) {
+  if (!s.lots) return '<div class="stop">Lots non disponibles pour cette sauvegarde. Si le wagon a été enregistré avant la mise à jour qui ajoute les lots, ouvre à nouveau ses fichiers .ims.</div>';
+  if (!s.lots.length) return '<p>Aucun lot programmé dans cette sauvegarde.</p>';
+  let h = '<p class="lotNote">Touche un lot pour voir ses plots dans le tableau. Le poids est la valeur brute du fichier : son unité reste à vérifier sur l\'écran du wagon.</p>'
+    + '<table class="lots"><tr><th>Lot</th><th>Circuit</th><th>Plot de début</th><th>Plot de fin</th><th>Badges</th><th>Poids (à vérifier)</th><th>Remarques</th></tr>';
+  for (const l of s.lots) {
+    const rem = lotRemarques(l, s.lots, s);
+    h += `<tr data-c="${l.circuit}" data-p="${l.debut}"${l.circuit === current ? ' class="cur"' : ''}><td>${l.n}</td><td>${esc(cLabel(l.circuit))}</td><td>${l.debut}</td><td>${l.fin}</td>`
+      + `<td class="bdg">${lotBadges(l, s).join('<br>')}</td><td>${l.poids}</td><td class="${rem.length ? 'warn' : ''}">${esc(rem.join(' · '))}</td></tr>`;
+  }
+  return h + '</table>';
+}
+// lots qui commencent à ce plot du circuit affiché
+const lotsDebut = (s, n, i) => (s.lots || []).filter(l => l.circuit === n && l.debut === i).map(l => l.n);
+function addLotsSheet(wb, s) {
+  if (!s.lots || !s.lots.length) return;
+  const thin = { style:'thin', color:{ rgb:'808080' } }, border = { top:thin, bottom:thin, left:thin, right:thin };
+  const head = { font:{ name:'Arial', sz:10, bold:true, color:{ rgb:'FFFFFF' } }, fill:{ fgColor:{ rgb:'1F3FA6' } }, alignment:{ horizontal:'center', wrapText:true }, border };
+  const cell = { font:{ name:'Arial', sz:10 }, alignment:{ horizontal:'center', vertical:'center', wrapText:true }, border };
+  const rows = [['Lot','Circuit','Plot de début','Plot de fin','Badges','Poids (valeur brute, à vérifier)','Remarques']];
+  for (const l of s.lots) rows.push([l.n, cLabel(l.circuit), l.debut, l.fin, lotBadges(l, s).join('\n'), l.poids, lotRemarques(l, s.lots, s).join(' · ')]);
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  for (let r = 0; r < rows.length; r++) for (let c = 0; c < 7; c++) {
+    const ref = XLSX.utils.encode_cell({ r, c });
+    if (!ws[ref]) ws[ref] = { t:'s', v:'' };
+    ws[ref].s = r === 0 ? head : cell;
+  }
+  ws['!cols'] = [{ wch:6 }, { wch:28 }, { wch:10 }, { wch:10 }, { wch:14 }, { wch:16 }, { wch:30 }];
+  XLSX.utils.book_append_sheet(wb, ws, 'Lots');
+}
 
 // Onglets "Recherche" + "Tous les plots" : on colle l'UID lu par l'appli NFC, Excel retrouve le plot.
 function addSearchSheets(wb, s) {
@@ -396,6 +445,7 @@ function addSearchSheets(wb, s) {
 
   XLSX.utils.book_append_sheet(wb, S, 'Recherche');
   XLSX.utils.book_append_sheet(wb, all, 'Tous les plots');
+  addLotsSheet(wb, s);
   // la recherche en premier onglet
   wb.SheetNames = ['Recherche', ...wb.SheetNames.filter(n => n !== 'Recherche')];
 }
@@ -502,13 +552,15 @@ function renderGuide() {
     const p = pl[nx];
     top = `<div>${esc(cLabel(current))} · ${d} / ${pl.length} vérifiés</div><div class="next">Prochain : plot ${nx} · ${esc(p.type)}</div>
       <div>${p.vitesse}${p.attente ? ' · ' + p.attente + ' s' : ''} · profil ${p.profil} · lame ${p.lame} · badge ${p.tel}</div>`;
+    const ld = lotsDebut(saves[+document.getElementById('selMain').value], current, nx);
+    if (ld.length) top += `<div class="next">Début du lot ${ld.join(' et ')}</div>`;
   }
   g.innerHTML = top + (guideMsg ? `<div class="msg ${guideMsg[0]}">${guideMsg[1]}</div>` : '');
 }
 function guideScan(hits, tel) {
   const nx = nextExpected();
   const mine = hits.filter(x => x[0] === current).map(x => x[1]);
-  let kind, msg;
+  let kind, msg, vi = null;
   if (!mine.length) {
     const ail = hits.map(x => 'circuit ' + x[0] + ' plot ' + x[1]).join(', ');
     kind = 'bad'; msg = `${tel} n'est pas dans le circuit ${current}` + (ail ? ` (il est en ${ail})` : ' ni dans aucun circuit');
@@ -516,6 +568,7 @@ function guideScan(hits, tel) {
     const d = doneSet(current);
     // si le badge sert plusieurs fois dans le circuit, on prend l'occurrence non vérifiée la plus proche
     const i = mine.find(k => k >= nx && !d.has(k)) ?? mine.find(k => !d.has(k)) ?? mine[0];
+    if (!d.has(i)) vi = i;
     if (d.has(i)) { kind = 'warn'; msg = `Plot ${i} déjà vérifié`; }
     else if (i === nx) { toggleDone(current, i); kind = 'ok'; msg = `Plot ${i} OK`; }
     else if (i > nx) {
@@ -523,6 +576,10 @@ function guideScan(hits, tel) {
       const skipped = []; for (let k = nx; k < i; k++) if (!d.has(k)) skipped.push(k);
       kind = 'warn'; msg = `Plot ${i} validé, mais plot${skipped.length > 1 ? 's' : ''} ${skipped.join(', ')} sauté${skipped.length > 1 ? 's' : ''} : badge manquant, illisible ou mal placé ?`;
     } else { toggleDone(current, i); kind = 'warn'; msg = `Plot ${i} validé, mais arrivé dans le désordre`; }
+  }
+  if (vi !== null) {
+    const ld = lotsDebut(saves[+document.getElementById('selMain').value], current, vi);
+    if (ld.length) msg += ` · tu entres dans le lot ${ld.join(' et ')}`;
   }
   if (kind !== 'bad' && nextExpected() < 0) { kind = 'end'; msg = 'Circuit terminé, tous les plots sont vérifiés'; }
   guideMsg = [kind === 'end' ? 'ok' : kind, msg];
