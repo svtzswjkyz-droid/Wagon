@@ -2,53 +2,72 @@
 
 const TYPES = {1:'Lot', 2:'Attente', 3:'Vitesse', 4:'Station (parking)', 6:'Vidange'};
 const VIT = ['Petite','Inter 1','Inter 2','Grande'];
+// versions du logiciel wagon sur lesquelles le décodage a été vérifié
+const VERSIONS_VERIFIEES = ['2.07'];
 
+// Renvoie { name, date, version, circuits:{n:[plots]}, alertes:[texte], bloques:{n:raison} }.
+// Un circuit dont la structure est incohérente va dans "bloques" et n'est pas affiché,
+// pour ne jamais montrer de valeurs fausses.
 function parseIms(text, name) {
-  const lines = text.split(/\r?\n/);
+  const lines = text.split(/\r?\n/).map(l => l.trim().replace(/;$/, '').split(';'));
   let ts = null, version = '', target = '';
-  const circuits = {}, counts = {};
-  for (const l of lines) {
-    const q = l.trim().replace(/;$/, '').split(';');
+  const circuits = {}, counts = {}, bloques = {}, alertes = [], vus = new Set();
+  // 321, 323, ... : nombre de plots réellement programmés dans chaque circuit
+  for (const q of lines) {
     const k = +q[0];
-    // 321, 323, ... : nombre de plots réellement programmés dans chaque circuit
     if (k >= 321 && k <= 337 && k % 2 === 1 && q.length === 2) counts[(k - 321) / 2 + 1] = +q[1];
   }
-  for (const l of lines) {
-    const p = l.trim().replace(/;$/, '').split(';');
+  for (const p of lines) {
     if (p[0] === 'timestamp') ts = +p[1];
     else if (p[0] === 'KSP_Version') version = p[1];
     else if (p[0] === 'Target_Type') target = p[1];
     else {
       const id = +p[0];
-      if (id >= 322 && id <= 338 && id % 2 === 0 && p.length > 16) {
-        const n = (id - 322) / 2 + 1;
-        const v = p.slice(1).map(Number);
-        const plots = [];
-        const max = counts[n] !== undefined ? counts[n] : Infinity;
-        for (let i = 0; i + 16 <= v.length && i / 16 < max; i += 16) {
-          const r = v.slice(i, i + 16);
-          if (r.every(x => x === 0)) break;
-          const badge = String.fromCharCode(...r.slice(0, 8));
-          const f = r.slice(8);
-          plots.push({
-            badge, raw: f,
-            tel: badge.match(/../g).reverse().join(':'),
-            type: TYPES[f[0]] || ('Type ' + f[0]),
-            vitesse: VIT[(f[7] >> 2) & 3],
-            attente: f[4] || '',
-            cote: '--',
-            profil: f[6] + 1,
-            lame: (f[7] & 16) ? 'Oui' : 'Non',
-            dist: f[2] + 256 * f[3]
-          });
-        }
-        if (plots.length) circuits[n] = plots;
+      if (!(id >= 322 && id <= 338 && id % 2 === 0 && p.length > 16)) continue;
+      const n = (id - 322) / 2 + 1, v = p.slice(1).map(Number), cnt = counts[n];
+      vus.add(n);
+      let raison = null;
+      if (v.some(x => !Number.isInteger(x) || x < 0 || x > 255)) raison = 'valeurs hors de la plage 0-255';
+      else if (v.length % 16) raison = `ligne ${id} de ${v.length} valeurs, pas un multiple de 16`;
+      else if (cnt === undefined) {
+        if (v.some(x => x)) raison = `nombre de plots absent (ligne ${id - 1})`;
+      }
+      else if (!Number.isInteger(cnt) || cnt < 0 || cnt * 16 > v.length) raison = `${cnt} plots annoncés, la ligne ${id} n'en contient que ${v.length / 16}`;
+      const plots = [];
+      for (let i = 0; !raison && i < (cnt || 0); i++) {
+        const r = v.slice(i * 16, i * 16 + 16);
+        if (r.every(x => x === 0)) { raison = `${cnt} plots annoncés, mais le plot ${i} est vide`; break; }
+        const badge = String.fromCharCode(...r.slice(0, 8));
+        if (!/^[0-9A-F]{8}$/.test(badge)) { raison = `badge illisible au plot ${i}`; break; }
+        const f = r.slice(8);
+        if (f[6] > 3) { raison = `profil de sécurité ${f[6] + 1} au plot ${i} (attendu 1 à 4)`; break; }
+        plots.push({
+          badge, raw: f,
+          tel: badge.match(/../g).reverse().join(':'),
+          type: TYPES[f[0]] || ('Type ' + f[0]),
+          vitesse: VIT[(f[7] >> 2) & 3],
+          attente: f[4] || '',
+          cote: '--',
+          profil: f[6] + 1,
+          lame: (f[7] & 16) ? 'Oui' : 'Non',
+          dist: f[2] + 256 * f[3]
+        });
+      }
+      if (raison) { bloques[n] = raison; continue; }
+      if (plots.length) {
+        circuits[n] = plots;
+        if (plots[0].raw[0] !== 4) alertes.push(`Circuit ${n} : le plot 0 n'est pas la station, à vérifier.`);
       }
     }
   }
   if (!target.includes('ROBOT_LG')) throw new Error(name + " : ce fichier ne ressemble pas à une sauvegarde de wagon Lucas.");
+  for (const n in counts) if (counts[n] > 0 && !vus.has(+n)) bloques[n] = `${counts[n]} plots annoncés, mais aucune ligne de plots`;
+  if (!version) alertes.unshift('Version du logiciel absente du fichier.');
+  else if (!VERSIONS_VERIFIEES.includes(version)) alertes.unshift(`Logiciel ${version} : le décodage n'a été vérifié que sur la version ${VERSIONS_VERIFIEES.join(', ')}. Contrôle quelques plots sur le wagon avant de te fier aux valeurs.`);
+  if (!ts) alertes.push('Date de sauvegarde absente du fichier.');
+  for (const n of Object.keys(bloques)) alertes.push(`Circuit ${n} non affiché, structure inattendue : ${bloques[n]}.`);
   const date = ts ? new Date(ts * 1000) : null;
-  return { name, date, version, circuits };
+  return { name, date, version, circuits, alertes, bloques };
 }
 
 function checks(p, plots, i) {

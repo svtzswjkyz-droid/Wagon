@@ -41,7 +41,8 @@ function openWagon() {
   document.getElementById('mConc').value = meta().conc || '';
   showPlaque();
   document.getElementById('btnHome').classList.remove('hidden');
-  document.getElementById('ver').textContent = 'Logiciel ' + (saves[0].version || '?');
+  const vs = saves[0].version || '?', vok = VERSIONS_VERIFIEES.includes(vs);
+  document.getElementById('ver').innerHTML = `Logiciel <b class="${vok ? '' : 'vko'}">${esc(vs)}</b>${vok ? '' : ' (non vérifié)'}`;
   const opts = saves.map((s, i) => `<option value="${i}">${fmtDate(s.date)} (${s.name})</option>`).join('');
   document.getElementById('selMain').innerHTML = opts;
   document.getElementById('selCmp').innerHTML = '<option value="">(aucune)</option>' + opts;
@@ -159,20 +160,35 @@ function doneSet(n) { const d = doneAll(); return new Set(((d[serial] || {})[n])
 function setDone(n, arr) { const d = doneAll(); (d[serial] = d[serial] || {})[n] = arr; doneSave(d); }
 function toggleDone(n, i) { const s = doneSet(n); s.has(i) ? s.delete(i) : s.add(i); setDone(n, [...s]); }
 
+// Bandeau rouge : version non vérifiée, circuits masqués, structure inattendue
+function renderAlertes(s) {
+  const a = s.alertes || [], box = document.getElementById('alertes');
+  box.classList.toggle('hidden', !a.length);
+  box.innerHTML = a.length ? '<b>Attention</b><ul>' + a.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '';
+}
+
 function render() {
   const s = saves[+document.getElementById('selMain').value];
   const ci = document.getElementById('selCmp').value;
   const c = ci === '' ? null : saves[+ci];
-  const nums = [...new Set([...Object.keys(s.circuits), ...(c ? Object.keys(c.circuits) : [])])].map(Number).sort((a, b) => a - b);
+  const bq = s.bloques || {};
+  const nums = [...new Set([...Object.keys(s.circuits), ...Object.keys(bq), ...(c ? Object.keys(c.circuits) : [])])].map(Number).sort((a, b) => a - b);
+  renderAlertes(s);
   if (!nums.includes(current)) current = nums[0];
   document.getElementById('tabs').innerHTML = nums.map(n => {
     const pl = s.circuits[n] || [];
     const nw = pl.reduce((a, p, i) => a + Object.keys(checks(p, pl, i)).length, 0);
     const dn = doneSet(n).size;
+    if (bq[n]) return `<div class="tab bloque ${n === current ? 'on' : ''}" data-n="${n}">Circuit ${n} <span class="w">⛔</span></div>`;
     return `<div class="tab ${n === current ? 'on' : ''}" data-n="${n}">Circuit ${n}${cName(n) ? ` <span class="cn">${esc(cName(n))}</span>` : ''} <span class="n">(${dn ? dn + '/' : ''}${pl.length})</span>${nw ? ` <span class="w">⚠${nw}</span>` : ''}</div>`;
   }).join('');
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => { current = +t.dataset.n; render(); });
 
+  if (bq[current]) {
+    document.getElementById('panel').innerHTML = `<div class="stop"><b>Circuit ${current} non affiché.</b><br>La structure du fichier est inattendue : ${esc(bq[current])}.<br>Pour ne pas afficher de valeurs fausses, ce circuit est masqué. Contrôle les réglages directement sur le wagon.</div>`;
+    document.getElementById('guide').classList.add('hidden');
+    return;
+  }
   const plots = s.circuits[current] || [];
   const old = c ? (c.circuits[current] || []) : null;
   const cols = [['type','Type de plot'],['vitesse','Vitesse'],['attente',"Temps d'attente (s)"],['cote','Côté de déchargement'],['profil','Profil de sécurité'],['lame','Activation lame'],['tel','Badge']];
