@@ -51,6 +51,7 @@ function openWagon() {
   document.getElementById('btnXlsx').disabled = false;
   current = +Object.keys(saves[0].circuits)[0] || 1;
   hl = null;
+  carteReset();
   document.getElementById('nfc').value = '';
   document.getElementById('nfcRes').innerHTML = '';
   render();
@@ -124,11 +125,23 @@ function renderMemo() {
   });
 }
 // Sauvegarde / restauration de tous les wagons mémorisés (+ coches) dans un seul fichier
-document.getElementById('btnBackup').onclick = e => {
+document.getElementById('btnBackup').onclick = async e => {
   e.stopPropagation();
   const m = memLoad();
   if (!Object.keys(m).length) { alert('Aucun wagon mémorisé à sauvegarder.'); return; }
-  const data = { app:'optiwagon', v:1, date:Date.now(), wagons:m, coches:doneAll() };
+  // photos des plans utilisés par ces wagons
+  const plans = {}, tous = plansAll();
+  for (const id in m) for (const p in (m[id].meta && m[id].meta.plans) || {}) if (tous[p]) plans[p] = tous[p];
+  const data = { app:'optiwagon', v:2, date:Date.now(), wagons:m, coches:doneAll(), plans };
+  // photos aériennes gardées hors réseau : au choix, elles alourdissent le fichier
+  const cles = await tuilesCles();
+  if (cles.length && confirm(`Inclure aussi les ${cles.length} images aériennes gardées hors réseau (environ ${Math.max(1, Math.round(cles.length * 15 / 1000))} Mo de plus) ?`)) {
+    data.tuiles = {};
+    for (const k of cles) {
+      const b = await tuileLire(k);
+      if (b) data.tuiles[k] = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => res(null); r.readAsDataURL(b); });
+    }
+  }
   const d = new Date(), ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type:'application/json' }));
@@ -149,8 +162,13 @@ document.getElementById('inBackup').onchange = async e => {
   const c = doneAll();
   for (const id in (data.coches || {})) if (ids.includes(id)) c[id] = data.coches[id];
   doneSave(c);
+  for (const id in (data.plans || {})) planSave(id, data.plans[id]);
+  let nt = 0;
+  for (const k in (data.tuiles || {})) {
+    try { await tuileEcrire(k, await (await fetch(data.tuiles[k])).blob()); nt++; } catch (err) {}
+  }
   renderMemo();
-  alert(ids.length + ' wagon(s) restauré(s).');
+  alert(ids.length + ' wagon(s) restauré(s)' + (nt ? `, ${nt} images aériennes` : '') + '.');
 };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let hl = null;
@@ -223,6 +241,7 @@ function render() {
   document.getElementById('cName').onchange = e => { const v = e.target.value.trim(); setMeta(x => { x.circuits = x.circuits || {}; x.circuits[current] = v; }); render(); };
   document.querySelectorAll('#panel tr[data-i]').forEach(tr => tr.onclick = () => { toggleDone(current, +tr.dataset.i); render(); });
   renderGuide();
+  carteRendu();
   const rb = document.getElementById('btnReset');
   if (rb) rb.onclick = () => { if (confirm('Décocher tous les plots du circuit ' + current + ' ?')) { setDone(current, []); render(); } };
 }
