@@ -92,23 +92,66 @@ function openWagon() {
   document.getElementById('ver').innerHTML = `Logiciel <b class="${vok ? '' : 'vko'}">${esc(vs)}</b>${vok ? '' : ' (non vérifié)'}`;
   const opts = saves.map((s, i) => `<option value="${i}">${fmtDate(s.date)} (${s.name})</option>`).join('');
   document.getElementById('selMain').innerHTML = opts;
-  document.getElementById('selCmp').innerHTML = '<option value="">(aucune)</option>' + opts;
+  const r = refSave(), refOk = r && !(r.date && saves[0].date && +r.date >= +saves[0].date);
+  document.getElementById('selCmp').innerHTML = '<option value="">(aucune)</option>'
+    + (refOk ? `<option value="ref">Ma visite précédente : ${fmtDate(r.date)}</option>` : '') + opts;
+  document.getElementById('selCmp').value = refOk ? 'ref' : '';
   document.getElementById('drop').classList.add('hidden');
   document.getElementById('view').classList.remove('hidden');
   document.getElementById('btnXlsx').disabled = false;
   current = +Object.keys(saves[0].circuits)[0] || 1;
   hl = null;
   carteReset();
+  renderDepuis();
   document.getElementById('nfc').value = '';
   document.getElementById('nfcRes').innerHTML = '';
   render();
 }
 
 // Wagons mémorisés dans l'appareil (rien n'est envoyé)
+// "ref" = la sauvegarde la plus récente de la visite d'avant. Elle est mise de côté quand on importe
+// des sauvegardes plus récentes, pour que la comparaison survive même si le wagon ne garde que 8 jours.
 function remember(id, list) {
-  const m = memLoad();
-  m[id] = { meta: (m[id] && m[id].meta) || {}, at: Date.now(), saves: list.slice(0, 8).map(s => ({ ...s, date: s.date ? s.date.getTime() : null })) };
+  const m = memLoad(), w = m[id] || {};
+  const nv = list.slice(0, 8).map(s => ({ ...s, date: s.date ? +s.date : null }));
+  let ref = w.ref || null;
+  const avant = (w.saves || [])[0];
+  if (avant && avant.date && nv[0] && nv[0].date > avant.date) ref = avant;
+  m[id] = { meta: w.meta || {}, at: Date.now(), saves: nv };
+  if (ref) m[id].ref = ref;
   memSave(m);
+}
+function refSave() {
+  const w = memLoad()[serial], r = w && w.ref;
+  return r ? { ...r, date: r.date ? new Date(r.date) : null } : null;
+}
+// sauvegarde choisie dans "Comparer avec" (une des 8 du wagon, ou celle de la visite précédente)
+function cmpSave() {
+  const ci = document.getElementById('selCmp').value;
+  return ci === '' ? null : ci === 'ref' ? refSave() : saves[+ci];
+}
+// Nombre de réglages qui diffèrent entre deux sauvegardes (plots changés, ajoutés, supprimés, circuits créés ou effacés)
+const CHAMPS = ['type','vitesse','attente','cote','profil','lame','tel'];
+function nbChangements(s, c) {
+  let n = 0;
+  for (const k of new Set([...Object.keys(s.circuits), ...Object.keys(c.circuits)])) {
+    const a = s.circuits[k], b = c.circuits[k];
+    if (!a || !b) { n++; continue; }
+    for (let i = 0; i < Math.max(a.length, b.length); i++)
+      if (!a[i] || !b[i]) n++;
+      else n += CHAMPS.filter(f => String(a[i][f]) !== String(b[i][f])).length;
+  }
+  return n;
+}
+// Bandeau à l'ouverture : ce qui a changé depuis la visite précédente
+function renderDepuis() {
+  const r = refSave(), box = document.getElementById('depuis');
+  const s0 = saves[0];
+  if (!r || !s0 || (r.date && s0.date && +r.date >= +s0.date)) { box.classList.add('hidden'); return; }
+  const n = nbChangements(s0, r), d = r.date ? r.date.toLocaleDateString('fr-FR') : '?';
+  box.className = 'depuis ' + (n ? 'chg' : 'idem');
+  box.innerHTML = n ? `<b>${n} réglage${n > 1 ? 's' : ''} modifié${n > 1 ? 's' : ''} depuis ta visite (sauvegarde du ${d})</b> · en rouge dans le tableau, ancienne valeur barrée`
+                    : `Aucun réglage de circuit modifié depuis ta visite (sauvegarde du ${d})`;
 }
 // Ferme, concession et noms des circuits, rangés avec le wagon mémorisé
 function meta() { const m = memLoad(); return (m[serial] && m[serial].meta) || {}; }
@@ -233,8 +276,7 @@ function renderAlertes(s) {
 
 function render() {
   const s = saves[+document.getElementById('selMain').value];
-  const ci = document.getElementById('selCmp').value;
-  const c = ci === '' ? null : saves[+ci];
+  const c = cmpSave();
   const bq = s.bloques || {};
   const nums = [...new Set([...Object.keys(s.circuits), ...Object.keys(bq), ...(c ? Object.keys(c.circuits) : [])])].map(Number).sort((a, b) => a - b);
   renderAlertes(s);
