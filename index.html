@@ -41,12 +41,25 @@
   .search input { flex:1 1 240px; font-size:16px; padding:9px; border:1px solid #c5cce0; border-radius:6px; }
   #btnScan { background:var(--bleu); color:#fff; padding:10px 16px; font-size:15px; }
   #btnScan.on { background:#1e8449; }
+  #btnGuide { background:var(--clair); color:var(--bleu); padding:10px 16px; font-size:15px; }
+  #btnGuide.on { background:#d68910; color:#fff; }
+  #guide { margin-top:10px; padding:12px; border-radius:8px; background:#fef5e7; border:2px solid #d68910; font-size:16px; }
+  #guide .next { font-size:20px; font-weight:bold; }
+  #guide .msg { margin-top:6px; font-weight:bold; }
+  #guide .msg.ok { color:#1e8449; } #guide .msg.warn { color:#b9770e; } #guide .msg.bad { color:#c0392b; }
+  tr.next td { outline:3px solid #d68910; outline-offset:-2px; background:#fef5e7 !important; font-weight:bold; }
   #scanSt { font-size:13px; color:var(--gris); margin-top:6px; }
   .hits { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
   .hit { background:var(--clair); border-left:4px solid var(--bleu); border-radius:5px; padding:6px 10px; font-size:14px; cursor:pointer; }
   .hit b { font-size:15px; }
   .miss { color:var(--rouge); font-weight:bold; margin-top:8px; }
-  tr.hl td { background:#d5f5e3 !important; font-weight:bold; }
+  tr.hl td { background:#fff3b0 !important; font-weight:bold; }
+  #panel table { user-select:none; -webkit-user-select:none; }
+  #panel tr[data-i] { cursor:pointer; }
+  tr.ok td { background:#d5f5e3 !important; color:#4a6b55; }
+  tr.ok td:first-child::before { content:'✓ '; color:#1e8449; font-weight:bold; }
+  .prog { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:14px; margin-bottom:8px; }
+  .prog button { background:var(--clair); color:var(--bleu); padding:6px 10px; font-size:13px; }
   .memo { margin-top:14px; text-align:left; }
   .memo div { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid #eee; }
   .memo button { background:var(--clair); }
@@ -87,8 +100,10 @@
       <div class="row">
         <input id="nfc" placeholder="Rechercher un badge : 5A:61:46:14:53:01:04:E0">
         <button id="btnScan" class="hidden">Scanner NFC</button>
+        <button id="btnGuide">Tour guidé</button>
       </div>
       <div id="scanSt"></div>
+      <div id="guide" class="hidden"></div>
       <div id="nfcRes"></div>
     </div>
     <div class="tabs" id="tabs"></div>
@@ -171,12 +186,22 @@ function checks(p, plots, i) {
 
 const fmtDate = d => d ? d.toLocaleDateString('fr-FR') + ' ' + d.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}) : '?';
 
+// lecture avec repli : certains fichiers Android (Drive, Récents) échouent avec la première méthode
+async function readText(f) {
+  try { return await f.text(); }
+  catch (e) {
+    return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsText(f); });
+  }
+}
 async function loadFiles(fileList) {
   const files = [...fileList].filter(f => /\.ims$/i.test(f.name));
   if (!files.length) { alert('Aucun fichier .ims trouvé.'); return; }
   const out = [];
   for (const f of files) {
-    try { out.push(parseIms(await f.text(), f.name)); }
+    let txt;
+    try { txt = await readText(f); }
+    catch (e) { alert(f.name + " : le téléphone n'a pas pu lire ce fichier. Enregistre-le d'abord dans Téléchargements, puis choisis-le depuis Téléchargements ou l'appli Fichiers (pas depuis Drive ou Récents)."); continue; }
+    try { out.push(parseIms(txt, f.name)); }
     catch (e) { alert(e.message); }
   }
   if (!out.length) return;
@@ -241,6 +266,13 @@ function renderMemo() {
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let hl = null;
 
+// Plots cochés pendant le tour du circuit, mémorisés par wagon et par circuit
+const DKEY = 'optiwagon.coches.v1';
+function doneAll() { try { return JSON.parse(localStorage.getItem(DKEY)) || {}; } catch (e) { return {}; } }
+function doneSet(n) { const d = doneAll(); return new Set(((d[serial] || {})[n]) || []); }
+function setDone(n, arr) { const d = doneAll(); (d[serial] = d[serial] || {})[n] = arr; try { localStorage.setItem(DKEY, JSON.stringify(d)); } catch (e) {} }
+function toggleDone(n, i) { const s = doneSet(n); s.has(i) ? s.delete(i) : s.add(i); setDone(n, [...s]); }
+
 function render() {
   const s = saves[+document.getElementById('selMain').value];
   const ci = document.getElementById('selCmp').value;
@@ -250,7 +282,8 @@ function render() {
   document.getElementById('tabs').innerHTML = nums.map(n => {
     const pl = s.circuits[n] || [];
     const nw = pl.reduce((a, p, i) => a + Object.keys(checks(p, pl, i)).length, 0);
-    return `<div class="tab ${n === current ? 'on' : ''}" data-n="${n}">Circuit ${n} <span class="n">(${pl.length})</span>${nw ? ` <span class="w">⚠${nw}</span>` : ''}</div>`;
+    const dn = doneSet(n).size;
+    return `<div class="tab ${n === current ? 'on' : ''}" data-n="${n}">Circuit ${n} <span class="n">(${dn ? dn + '/' : ''}${pl.length})</span>${nw ? ` <span class="w">⚠${nw}</span>` : ''}</div>`;
   }).join('');
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => { current = +t.dataset.n; render(); });
 
@@ -263,7 +296,8 @@ function render() {
     const p = plots[i], o = old ? old[i] : null;
     if (!p) { h += `<tr><td>${i}</td><td class="chg" colspan="${cols.length}">Plot supprimé (était ${o.type}, badge ${o.tel})</td><td></td></tr>`; continue; }
     const w = checks(p, plots, i);
-    h += `<tr${p.badge === hl ? ' class="hl"' : ''}><td>${i}</td>`;
+    const cl = [p.badge === hl ? 'hl' : '', doneSet(current).has(i) ? 'ok' : '', guide && i === nextExpected() ? 'next' : ''].join(' ').trim();
+    h += `<tr data-i="${i}"${cl ? ` class="${cl}"` : ''}><td>${i}</td>`;
     for (const [k] of cols) {
       let cls = w[k] ? 'warn' : '', val = p[k] === '' ? '' : p[k];
       if (old) {
@@ -280,7 +314,13 @@ function render() {
     const added = Object.keys(s.circuits).filter(k => !c.circuits[k]);
     if (gone.length || added.length) h += `<h3>Circuits</h3><ul class="list">${added.map(k => `<li>Circuit ${k} créé</li>`).join('')}${gone.map(k => `<li>Circuit ${k} effacé</li>`).join('')}</ul>`;
   }
+  const nd = doneSet(current).size;
+  h = `<div class="prog"><span>Touche une ligne pour la cocher : <b>${nd} / ${plots.length}</b> plots vérifiés</span>${nd ? '<button id="btnReset">Tout décocher</button>' : ''}</div>` + h;
   document.getElementById('panel').innerHTML = h;
+  document.querySelectorAll('#panel tr[data-i]').forEach(tr => tr.onclick = () => { toggleDone(current, +tr.dataset.i); render(); });
+  renderGuide();
+  const rb = document.getElementById('btnReset');
+  if (rb) rb.onclick = () => { if (confirm('Décocher tous les plots du circuit ' + current + ' ?')) { setDone(current, []); render(); } };
 }
 
 
@@ -420,19 +460,84 @@ function findBadge() {
     ? '<div class="hits">' + hits.map(([n, i, p]) => `<div class="hit" data-c="${n}"><b>Circuit ${n} · plot ${i}</b><br>${esc(p.type)} · ${p.vitesse}${p.attente ? ' · ' + p.attente + ' s' : ''} · profil ${p.profil} · lame ${p.lame}</div>`).join('') + '</div>'
     : `<div class="miss">${tel} : badge absent de cette sauvegarde</div>`;
   out.querySelectorAll('.hit').forEach(x => x.onclick = () => { current = +x.dataset.c; render(); document.querySelector('tr.hl')?.scrollIntoView({ block:'center', behavior:'smooth' }); });
+  if (guide) { guideScan(hits, tel); return; }
   if (hits.length && !hits.some(x => x[0] === current)) current = hits[0][0];
+  // hors tour guidé, le scan ne fait qu'afficher : rien n'est coché
   render();
   if (navigator.vibrate) navigator.vibrate(hits.length ? 200 : [120, 80, 120, 80, 120]);
-  beep(hits.length > 0);
+  beep(hits.length > 0 ? 'ok' : 'bad');
 }
+
+// ---- Tour guidé : on suit le circuit affiché dans l'ordre des plots ----
+let guide = false, guideMsg = null;
+function curPlots() { return saves[+document.getElementById('selMain').value].circuits[current] || []; }
+function nextExpected() {
+  const d = doneSet(current), n = curPlots().length;
+  for (let i = 0; i < n; i++) if (!d.has(i)) return i;
+  return -1;
+}
+function renderGuide() {
+  const g = document.getElementById('guide');
+  g.classList.toggle('hidden', !guide);
+  if (!guide) return;
+  const pl = curPlots(), nx = nextExpected(), d = doneSet(current).size;
+  let top;
+  if (nx < 0) top = `<div class="next">Circuit ${current} terminé : ${pl.length} / ${pl.length} plots ✓</div>`;
+  else {
+    const p = pl[nx];
+    top = `<div>Circuit ${current} · ${d} / ${pl.length} vérifiés</div><div class="next">Prochain : plot ${nx} · ${esc(p.type)}</div>
+      <div>${p.vitesse}${p.attente ? ' · ' + p.attente + ' s' : ''} · profil ${p.profil} · lame ${p.lame} · badge ${p.tel}</div>`;
+  }
+  g.innerHTML = top + (guideMsg ? `<div class="msg ${guideMsg[0]}">${guideMsg[1]}</div>` : '');
+}
+function guideScan(hits, tel) {
+  const nx = nextExpected();
+  const mine = hits.filter(x => x[0] === current).map(x => x[1]);
+  let kind, msg;
+  if (!mine.length) {
+    const ail = hits.map(x => 'circuit ' + x[0] + ' plot ' + x[1]).join(', ');
+    kind = 'bad'; msg = `${tel} n'est pas dans le circuit ${current}` + (ail ? ` (il est en ${ail})` : ' ni dans aucun circuit');
+  } else {
+    const d = doneSet(current);
+    // si le badge sert plusieurs fois dans le circuit, on prend l'occurrence non vérifiée la plus proche
+    const i = mine.find(k => k >= nx && !d.has(k)) ?? mine.find(k => !d.has(k)) ?? mine[0];
+    if (d.has(i)) { kind = 'warn'; msg = `Plot ${i} déjà vérifié`; }
+    else if (i === nx) { toggleDone(current, i); kind = 'ok'; msg = `Plot ${i} OK`; }
+    else if (i > nx) {
+      toggleDone(current, i);
+      const skipped = []; for (let k = nx; k < i; k++) if (!d.has(k)) skipped.push(k);
+      kind = 'warn'; msg = `Plot ${i} validé, mais plot${skipped.length > 1 ? 's' : ''} ${skipped.join(', ')} sauté${skipped.length > 1 ? 's' : ''} : badge manquant, illisible ou mal placé ?`;
+    } else { toggleDone(current, i); kind = 'warn'; msg = `Plot ${i} validé, mais arrivé dans le désordre`; }
+  }
+  if (kind !== 'bad' && nextExpected() < 0) { kind = 'end'; msg = 'Circuit terminé, tous les plots sont vérifiés'; }
+  guideMsg = [kind === 'end' ? 'ok' : kind, msg];
+  render();
+  document.querySelector('tr.next')?.scrollIntoView({ block:'center', behavior:'smooth' });
+  if (navigator.vibrate) navigator.vibrate({ ok:200, end:[200, 100, 200, 100, 400], warn:[300, 150, 300], bad:[120, 80, 120, 80, 120] }[kind]);
+  beep(kind);
+}
+document.getElementById('btnGuide').onclick = () => {
+  guide = !guide; guideMsg = null;
+  const b = document.getElementById('btnGuide');
+  b.classList.toggle('on', guide); b.textContent = guide ? 'Arrêter le tour' : 'Tour guidé';
+  try { if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
+  render();
+  if (guide) document.querySelector('tr.next')?.scrollIntoView({ block:'center', behavior:'smooth' });
+};
 
 // Bip : aigu si trouvé, deux bips graves si inconnu
 let audio = null;
-function beep(ok) {
+function beep(kind) {
+  const tones = {
+    ok:   [[1320, 0, .15]],
+    warn: [[880, 0, .18], [660, .25, .25]],
+    bad:  [[330, 0, .15], [330, .22, .15]],
+    end:  [[880, 0, .12], [1100, .15, .12], [1320, .3, .3]]
+  };
   try {
     if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
     const t0 = audio.currentTime;
-    (ok ? [[1320, 0, .15]] : [[330, 0, .15], [330, .22, .15]]).forEach(([f, d, len]) => {
+    (tones[kind] || tones.ok).forEach(([f, d, len]) => {
       const o = audio.createOscillator(), g = audio.createGain();
       o.frequency.value = f; o.type = 'square';
       g.gain.setValueAtTime(.25, t0 + d); g.gain.exponentialRampToValueAtTime(.001, t0 + d + len);
