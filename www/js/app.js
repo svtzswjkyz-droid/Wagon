@@ -12,9 +12,42 @@ async function readText(f) {
     return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsText(f); });
   }
 }
+// Le numéro du wagon est dans le nom du dossier (ParametersSave_2342843FA), pas dans celui du fichier (date).
+// On regarde tout le chemin, pour accepter un dossier qui contient les dossiers de plusieurs wagons.
+function serieDe(f) {
+  const parts = (f.webkitRelativePath || '').split('/').slice(0, -1).reverse();
+  for (const x of parts) { const m = x.match(/ParametersSaves?_([0-9A-Fa-f]{6,})/); if (m) return m[1]; }
+  return '';
+}
 async function loadFiles(fileList) {
   const files = [...fileList].filter(f => /\.ims$/i.test(f.name));
   if (!files.length) { alert('Aucun fichier .ims trouvé.'); return; }
+  // plusieurs wagons d'un coup : un groupe de fichiers par numéro de wagon
+  const groupes = {};
+  for (const f of files) (groupes[serieDe(f)] = groupes[serieDe(f)] || []).push(f);
+  const ids = Object.keys(groupes);
+  if (ids.length > 1) {
+    const ok = [];
+    for (const id of ids) {
+      if (!id) { alert(groupes[id].length + " fichier(s) .ims hors d'un dossier ParametersSave_… ont été ignorés : ouvre-les à part."); continue; }
+      const lus = await lireIms(groupes[id]);
+      if (lus.length) { remember(id, lus); ok.push(id); }
+    }
+    if (!ok.length) return;
+    document.getElementById('btnHome').click();   // retour à la liste des wagons
+    alert(ok.length + ' wagon(s) ajouté(s) : ' + ok.join(', ') + '. Touche « Ouvrir » sur celui que tu veux voir.');
+    return;
+  }
+  const out = await lireIms(files);
+  if (!out.length) return;
+  saves = out;
+  serial = ids[0];
+  if (!serial) serial = (prompt('Numéro ou nom du wagon ?') || '').trim() || 'Wagon sans nom';
+  remember(serial, saves);
+  openWagon();
+}
+// Lit une liste de fichiers .ims, la plus récente sauvegarde en premier
+async function lireIms(files) {
   const out = [];
   for (const f of files) {
     let txt;
@@ -23,16 +56,7 @@ async function loadFiles(fileList) {
     try { out.push(parseIms(txt, f.name)); }
     catch (e) { alert(e.message); }
   }
-  if (!out.length) return;
-  out.sort((a, b) => (b.date || 0) - (a.date || 0));
-  saves = out;
-  const rel = files[0].webkitRelativePath || '';
-  // le numéro du wagon est dans le nom du dossier (ParametersSave_2342843FA), pas dans celui du fichier (date)
-  const m = rel.includes('/') ? rel.split('/').slice(-2)[0].match(/ParametersSaves?_([0-9A-Fa-f]{6,})/) : null;
-  serial = m ? m[1] : '';
-  if (!serial) serial = (prompt('Numéro ou nom du wagon ?') || '').trim() || 'Wagon sans nom';
-  remember(serial, saves);
-  openWagon();
+  return out.sort((a, b) => (b.date || 0) - (a.date || 0));
 }
 
 function openWagon() {
@@ -81,9 +105,11 @@ function showPlaque() {
   const src = meta().plaque, img = document.getElementById('plqImg');
   img.classList.toggle('hidden', !src); if (src) img.src = src;
   document.getElementById('plqDel').classList.toggle('hidden', !src);
-  document.getElementById('plqAdd').firstChild.textContent = src ? 'Changer' : 'Photo';
+  document.getElementById('plqAdd').firstChild.textContent = src ? 'Reprendre en photo' : 'Prendre en photo';
+  document.getElementById('plqImp').firstChild.textContent = src ? 'Importer une autre' : 'Importer une image';
 }
-document.getElementById('plqIn').onchange = async e => {
+// même traitement pour la photo prise sur place et pour une image importée (galerie, fichier, capture d'écran)
+document.getElementById('plqIn').onchange = document.getElementById('plqFic').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
   try {
@@ -95,7 +121,7 @@ document.getElementById('plqIn').onchange = async e => {
     const url = c.toDataURL('image/jpeg', 0.75);
     setMeta(x => x.plaque = url);
     showPlaque();
-  } catch (err) { alert("Impossible de lire cette photo."); }
+  } catch (err) { alert("Impossible de lire cette image. Essaie une photo au format JPEG ou PNG."); }
 };
 document.getElementById('plqDel').onclick = () => { if (confirm('Retirer la photo de la plaque ?')) { setMeta(x => delete x.plaque); showPlaque(); } };
 document.getElementById('plqImg').onclick = () => { const z = document.getElementById('zoom'); z.firstElementChild.src = meta().plaque; z.classList.remove('hidden'); };

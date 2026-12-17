@@ -11,13 +11,13 @@
 <body>
 <header>
   <h1>Réglages circuits OptiWagon</h1>
-  <label class="btn" id="lblDir">Ouvrir un dossier de sauvegarde<input id="inDir" type="file" webkitdirectory class="hidden"></label>
+  <label class="btn" id="lblDir" title="Un dossier ParametersSave_…, ou un dossier qui en contient plusieurs (un par wagon)">Ouvrir un ou plusieurs wagons (dossier)<input id="inDir" type="file" webkitdirectory class="hidden"></label>
   <label class="btn">Ouvrir des fichiers .ims<input id="inFiles" type="file" accept=".ims" multiple class="hidden"></label>
   <button id="btnXlsx" disabled>Exporter Excel</button>
   <button id="btnHome" class="hidden">Wagons</button>
 </header>
 <main>
-  <div id="drop">Glisse ici le dossier ParametersSave_… ou un ou plusieurs fichiers .ims
+  <div id="drop">Glisse ici un ou plusieurs dossiers ParametersSave_… (un par wagon), ou les fichiers .ims d'un wagon
     <div class="memo" id="memo"></div>
     <div class="bk">
       <button id="btnBackup">Sauvegarder mes wagons</button>
@@ -31,7 +31,8 @@
       <span>Ferme : <input id="mFerme" class="meta" placeholder="Nom de la ferme"></span>
       <span>Concession : <input id="mConc" class="meta" placeholder="Concession"></span>
       <span class="plq">Plaque : <img id="plqImg" class="hidden" alt="Plaque signalétique">
-        <label class="btn small" id="plqAdd">Photo<input id="plqIn" type="file" accept="image/*" capture="environment" class="hidden"></label>
+        <label class="btn small" id="plqAdd">Prendre en photo<input id="plqIn" type="file" accept="image/*" capture="environment" class="hidden"></label>
+        <label class="btn small" id="plqImp">Importer une image<input id="plqFic" type="file" accept="image/*" class="hidden"></label>
         <button class="small del hidden" id="plqDel">Retirer</button></span>
       <span>Sauvegarde affichée :
         <select id="selMain"></select></span>
