@@ -3,9 +3,8 @@
 // Tout reste sur l'appareil : trajets et positions dans le wagon mémorisé (meta.carte),
 // photos de plans et tuiles IGN dans IndexedDB.
 
-// Distance enregistrée entre un plot et le précédent (champ dist de ims.js).
-// Unité supposée : le centimètre (circuit 1, plots 2→3 : 1370 → 13,7 m). À confirmer sur le terrain :
-// la bulle d'un plot affiche la distance enregistrée et celle mesurée sur la carte.
+// Distance enregistrée dans un plot (champ dist de ims.js) = distance jusqu'au plot suivant, en cm
+// (vérifié sur le terrain le 17/12/2026).
 const UNITE_M = 0.01;
 
 const IGN_URL = 'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS'
@@ -52,7 +51,7 @@ function pointA(tr, d) {
 // Distance cumulée (m) de chaque plot depuis le plot 0, posé au départ du trajet
 function cumul(plots) {
   const out = [0];
-  for (let i = 1; i < plots.length; i++) out.push(out[i - 1] + plots[i].dist * UNITE_M);
+  for (let i = 1; i < plots.length; i++) out.push(out[i - 1] + plots[i - 1].dist * UNITE_M);
   return out;
 }
 // Position de chaque plot : déplacé à la main, sinon calculé sur le trajet
@@ -119,9 +118,10 @@ function infosPlot(n, i) {
   const plots = saves[+$('selMain').value].circuits[n] || [], p = plots[i];
   const w = Object.values(checks(p, plots, i));
   let dist = '';
-  if (i > 0) {
-    const ps = positions(n, plots), a = ps[i - 1], b = ps[i];
-    dist = `<div>Distance enregistrée depuis le plot ${i - 1} : <b>${(p.dist * UNITE_M).toFixed(2).replace('.', ',')} m</b>`
+  if (p.dist) {
+    const ps = positions(n, plots), a = ps[i], b = ps[(i + 1) % plots.length];
+    const suiv = i + 1 < plots.length ? i + 1 : 0;
+    dist = `<div>Distance enregistrée jusqu'au plot ${suiv} : <b>${(p.dist * UNITE_M).toFixed(2).replace('.', ',')} m</b>`
       + (a && b && !estPlan(carteFond) ? ` · sur la carte : ${mesure(a.ll, b.ll).toFixed(1).replace('.', ',')} m` : '') + '</div>';
   }
   const fait = doneSet(n).has(i);
