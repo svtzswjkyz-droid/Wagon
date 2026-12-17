@@ -422,7 +422,23 @@ function findBadge() {
   out.querySelectorAll('.hit').forEach(x => x.onclick = () => { current = +x.dataset.c; render(); document.querySelector('tr.hl')?.scrollIntoView({ block:'center', behavior:'smooth' }); });
   if (hits.length && !hits.some(x => x[0] === current)) current = hits[0][0];
   render();
-  if (navigator.vibrate) navigator.vibrate(hits.length ? 80 : [60, 60, 60]);
+  if (navigator.vibrate) navigator.vibrate(hits.length ? 200 : [120, 80, 120, 80, 120]);
+  beep(hits.length > 0);
+}
+
+// Bip : aigu si trouvé, deux bips graves si inconnu
+let audio = null;
+function beep(ok) {
+  try {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = audio.currentTime;
+    (ok ? [[1320, 0, .15]] : [[330, 0, .15], [330, .22, .15]]).forEach(([f, d, len]) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = f; o.type = 'square';
+      g.gain.setValueAtTime(.25, t0 + d); g.gain.exponentialRampToValueAtTime(.001, t0 + d + len);
+      o.connect(g).connect(audio.destination); o.start(t0 + d); o.stop(t0 + d + len);
+    });
+  } catch (e) {}
 }
 
 // Scan NFC (Chrome Android, page en https)
@@ -431,6 +447,8 @@ if ('NDEFReader' in window) document.getElementById('btnScan').classList.remove(
 document.getElementById('btnScan').onclick = async () => {
   const btn = document.getElementById('btnScan'), st = document.getElementById('scanSt');
   if (nfcCtrl) { nfcCtrl.abort(); nfcCtrl = null; btn.textContent = 'Scanner NFC'; btn.classList.remove('on'); st.textContent = ''; return; }
+  // le navigateur n'autorise le son qu'après un appui : on prépare l'audio ici
+  try { if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
   try {
     const r = new NDEFReader();
     nfcCtrl = new AbortController();
