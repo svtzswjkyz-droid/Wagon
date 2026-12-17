@@ -1,0 +1,63 @@
+# Compile l'APK Android à chaque modification du code.
+# Sur main, l'APK est publiée dans la Release « apk » :
+# https://github.com/svtzswjkyz-droid/Wagon/releases/download/apk/OptiWagon.apk
+name: APK Android
+on:
+  push:
+    paths: ['www/**', 'android/**', 'package.json', 'package-lock.json', 'capacitor.config.json', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Dépendances et copie du site dans le projet Android
+        run: |
+          npm ci
+          npx cap sync android
+      - name: Clé de signature (secrets du dépôt)
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/optiwagon.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/optiwagon.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Pas de clé KEYSTORE_B64 : APK signée avec une clé de test, elle ne pourra pas être mise à jour par-dessus."
+          fi
+      - name: Compilation
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon -PversionCode=${{ github.run_number }} -PversionName=1.0.${{ github.run_number }}
+          cp app/build/outputs/apk/release/app-release.apk ../OptiWagon.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OptiWagon-1.0.${{ github.run_number }}
+          path: OptiWagon.apk
+      - name: Publication (main seulement)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk --cleanup-tag -y || true
+          gh release create apk OptiWagon.apk --target "$GITHUB_SHA" --latest \
+            --title "OptiWagon Android 1.0.${{ github.run_number }}" \
+            --notes "Dernière version de l'appli. Sur le téléphone : ouvrir OptiWagon.apk puis Installer (autoriser l'installation depuis le navigateur la première fois)."
