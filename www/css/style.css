@@ -80,6 +80,7 @@ input.meta { font-size:15px; padding:5px 7px; border:1px solid #c5cce0; border-r
 #cFond { border:none; border-radius:4px; font-weight:bold; max-width:100%; }
 .crow button.on { background:var(--orange); color:#fff; }
 #cIgn { margin:0; }
+.crow.hidden { display:none; }
 #cQ { font-size:15px; padding:9px; border:1px solid #c5cce0; border-radius:6px; width:200px; }
 #cMsg { font-size:14px; color:#7a4f00; min-height:1.2em; margin-bottom:6px; }
 #carteMap { height:65vh; min-height:320px; border-radius:6px; border:1px solid #c5cce0; background:#ddd; }

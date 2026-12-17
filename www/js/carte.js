@@ -28,13 +28,8 @@ function cCircuit(n) { return cData()[n] || {}; }
 function setCircuit(n, fn) {
   setMeta(x => { x.carte = x.carte || {}; x.carte[n] = x.carte[n] || {}; fn(x.carte[n]); });
 }
-function fondDe(n) {
-  const c = cData();
-  if (c[n] && c[n].fond) return c[n].fond;
-  // circuit pas encore réglé : on reprend le fond d'un autre circuit du wagon, sinon l'IGN
-  for (const k in c) if (c[k].fond) return c[k].fond;
-  return 'ign';
-}
+// Chaque circuit a son fond, la photo aérienne IGN par défaut
+function fondDe(n) { const c = cCircuit(n); return c.fond || 'ign'; }
 const estPlan = f => f.startsWith('plan:');
 const planInfos = () => meta().plans || {};
 
@@ -102,7 +97,7 @@ function construireCarte(fond) {
   } else {
     fondCalque = new CoucheIGN(IGN_URL, { maxNativeZoom: IGN_ZMAX, maxZoom: 21, tileSize: 256,
       attribution: '© IGN Géoplateforme' }).addTo(carte);
-    carte.setView([46.6, 2.4], 6);
+    // pas de vue ici : cadrer() la donne, sans charger d'abord toute la France
   }
   calque = L.layerGroup().addTo(carte);
   carte.on('click', e => {
@@ -200,6 +195,7 @@ function cadrer() {
   if (!pts.length) Object.keys(s.circuits).map(Number).filter(n => fondDe(n) === carteFond).forEach(ajoute);
   if (pts.length === 1) carte.setView(pts[0], estPlan(carteFond) ? 0 : 18);
   else if (pts.length) carte.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: estPlan(carteFond) ? 2 : 19 });
+  else if (!carte._loaded) carte.setView([46.6, 2.4], 6);
 }
 
 // ---------- barre d'outils ----------
@@ -248,7 +244,7 @@ function carteReset() {
 }
 
 $('vTab').onclick = () => { vue = 'table'; mode = null; render(); };
-$('vCarte').onclick = () => { vue = 'carte'; render(); };
+$('vCarte').onclick = () => { vue = 'carte'; render(); $('vCarte').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
 $('cTrace').onclick = () => { mode = mode === 'trace' ? null : 'trace'; render(); };
 $('cDep').onclick = () => { mode = mode === 'deplace' ? null : 'deplace'; render(); };
 $('cUndo').onclick = () => { setCircuit(current, c => { (c.trajet || []).pop(); }); render(); };
