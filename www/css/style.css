@@ -89,7 +89,7 @@ input.meta { font-size:15px; padding:5px 7px; border:1px solid #c5cce0; border-r
 #cLeg i { display:inline-block; width:14px; height:14px; border-radius:50%; margin-right:5px; vertical-align:-2px; }
 .cache { margin-top:8px; font-size:13px; color:var(--gris); }
 .pl { width:100%; height:100%; border-radius:50%; background:var(--c); color:#fff; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.5);
-  display:flex; align-items:center; justify-content:center; font:bold 13px Arial, sans-serif; }
+  display:flex; align-items:center; justify-content:center; font:bold 16px Arial, sans-serif; }
 .pl.autre { opacity:.75; border-width:2px; }
 .pl.main { border-style:dashed; }
 .pl.ok { background:#1e8449; }
@@ -116,3 +116,17 @@ input.meta { font-size:15px; padding:5px 7px; border:1px solid #c5cce0; border-r
 .stop { background:#fdedec; border:3px solid var(--rouge); color:#7b241c; border-radius:8px; padding:16px; font-size:16px; line-height:1.5; }
 .tab.bloque { background:#fadbd8; }
 .vko { color:var(--rouge); }
+/* ---- carte utilisable avec des gants : cibles d'au moins 48 px, textes plus gros ---- */
+.crow button, #cFond, .crow .small { min-height:50px; font-size:16px !important; padding:10px 16px !important; }
+.crow .small.del { border:2px solid var(--rouge) !important; }
+.vue button { min-height:50px; font-size:17px; padding:10px 28px; }
+#cQ { font-size:16px; min-height:50px; width:240px; }
+#cMsg { font-size:16px; font-weight:bold; color:#5c3a00; }
+#cLeg { font-size:15px; } #cLeg span { padding:10px 4px; }
+#cLeg i { width:18px; height:18px; }
+.leaflet-touch .leaflet-bar a { width:48px; height:48px; line-height:48px; font-size:26px; }
+.leaflet-container a.leaflet-popup-close-button { width:40px; height:40px; font-size:28px; line-height:36px; }
+.bul { font-size:15px; }
+.bbtn button { min-height:50px; font-size:16px; padding:10px 16px; width:100%; }
+.bnav { display:flex; justify-content:space-between; gap:8px; margin-top:8px; }
+.bnav button { flex:1; min-height:50px; font-size:16px; background:var(--clair); color:var(--bleu); padding:8px; }

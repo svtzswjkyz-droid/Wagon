@@ -17,6 +17,7 @@ let vue = 'table';              // 'table' ou 'carte'
 let carte = null, carteFond = null, calque = null, fondCalque = null;
 let mode = null;                // null, 'trace' (ajout de points au trajet) ou 'deplace' (plots déplaçables)
 let dejaCadre = '', dernierSuivant = null, popupOuvert = null;
+let marqueurs = {};            // 'circuit/plot' -> marqueur, pour passer d'un plot au voisin
 let gps = null, gpsCalque = null, gpsVu = false;
 
 const $ = id => document.getElementById(id);
@@ -48,7 +49,8 @@ function pointA(tr, d) {
   }
   return null;  // trajet trop court
 }
-// Distance cumulée (m) de chaque plot depuis le plot 0, posé au départ du trajet
+// Distance cumulée (m) de chaque plot depuis le plot 0, posé au départ du trajet.
+// Le plot i est à la distance du plot i-1 plus la distance enregistrée DANS le plot i-1.
 function cumul(plots) {
   const out = [0];
   for (let i = 1; i < plots.length; i++) out.push(out[i - 1] + plots[i - 1].dist * UNITE_M);
@@ -110,7 +112,7 @@ function construireCarte(fond) {
 
 // ---------- dessin ----------
 function icone(n, i, cl, petit) {
-  const s = petit ? 16 : 30;
+  const s = petit ? 18 : 38;   // 38 px : se touche avec un gant
   return L.divIcon({ className: '', iconSize: [s, s], iconAnchor: [s / 2, s / 2],
     html: `<div class="pl ${cl}" style="--c:${coul(n)}">${petit ? '' : i}</div>` });
 }
@@ -129,7 +131,8 @@ function infosPlot(n, i) {
     <div>${esc(p.type)} · ${p.vitesse}${p.attente ? ' · ' + p.attente + ' s' : ''} · profil ${p.profil} · lame ${p.lame}</div>
     <div>Badge ${p.tel}</div>${dist}
     ${w.length ? `<div class="rem">${w.map(esc).join(' · ')}</div>` : ''}
-    <div class="bbtn">${n === current ? `<button data-coche="${i}">${fait ? 'Décocher' : 'Marquer vérifié'}</button>` : `<button data-voir="${n}">Voir ce circuit</button>`}</div></div>`;
+    <div class="bbtn">${n === current ? `<button data-coche="${i}">${fait ? 'Décocher' : 'Marquer vérifié'}</button>` : `<button data-voir="${n}">Voir ce circuit</button>`}</div>
+    <div class="bnav">${i > 0 ? `<button data-aller="${i - 1}">◀ Plot ${i - 1}</button>` : '<span></span>'}${i < plots.length - 1 ? `<button data-aller="${i + 1}">Plot ${i + 1} ▶</button>` : ''}</div></div>`;
 }
 function ouvrirBulle(m, n, i) {
   popupOuvert = n + '/' + i;
@@ -137,12 +140,19 @@ function ouvrirBulle(m, n, i) {
   const el = m.getPopup().getElement();
   el.querySelector('[data-coche]')?.addEventListener('click', () => { toggleDone(n, i); render(); });
   el.querySelector('[data-voir]')?.addEventListener('click', () => { current = n; carte.closePopup(); render(); });
+  // plots voisins : utile quand deux plots se touchent sur la carte (29 cm d'écart par exemple)
+  el.querySelectorAll('[data-aller]').forEach(b => b.addEventListener('click', () => {
+    const j = +b.dataset.aller, v = marqueurs[n + '/' + j];
+    if (!v) { alert('Le plot ' + j + " n'est pas encore sur la carte."); return; }
+    carte.closePopup(); ouvrirBulle(v, n, j);
+  }));
 }
 
 function dessiner() {
   if (!carte) return;
   const garde = popupOuvert;   // la bulle ouverte se ferme quand on retire les plots : on la rouvrira
   calque.clearLayers();
+  marqueurs = {};
   const s = saves[+$('selMain').value];
   const nums = Object.keys(s.circuits).map(Number).filter(n => fondDe(n) === carteFond);
   // le circuit affiché en dernier, pour qu'il passe au-dessus des autres
@@ -158,6 +168,7 @@ function dessiner() {
       if (!x) { if (cur) horsCarte.push(i); return; }
       const cl = [cur ? 'cur' : 'autre', done.has(i) ? 'ok' : '', cur && i === nx ? 'next' : '', x.main ? 'main' : ''].join(' ');
       const m = L.marker(x.ll, { icon: icone(n, i, cl, !cur), draggable: cur && mode === 'deplace', interactive: mode !== 'trace', zIndexOffset: cur ? (i === nx ? 2000 : 1000) : 0, keyboard: false }).addTo(calque);
+      marqueurs[n + '/' + i] = m;
       m.on('click', () => ouvrirBulle(m, n, i));
       m.on('dragend', () => { const ll = m.getLatLng(); setCircuit(n, c => { (c.pos = c.pos || {})[i] = [+ll.lat.toFixed(7), +ll.lng.toFixed(7)]; }); dessiner(); });
       if (garde === n + '/' + i) ouvrirBulle(m, n, i);
@@ -170,7 +181,7 @@ function dessiner() {
     : 'Touche la carte à l\'endroit du plot 0 (station), puis le long du trajet du wagon, dans son sens de marche.';
   else if (mode === 'deplace') msg = 'Fais glisser un plot du circuit à sa vraie place. Il reste à cet endroit, même si tu retraces le trajet.';
   else if (!tr.length && !Object.keys(cCircuit(current).pos || {}).length) msg = estPlan(carteFond) ? 'Touche « Tracer le trajet » pour dessiner le parcours du wagon sur le plan.'
-    : 'Cherche la commune ou touche « Ma position », zoome sur la ferme puis « Tracer le trajet ».';
+    : 'Touche « Ma position » ou colle les coordonnées GPS de la ferme, zoome dessus puis « Tracer le trajet ».';
   if (horsCarte.length && tr.length) {
     const D = cumul(plots), reste = D[horsCarte[0]] - longueur(tr);
     msg += ` ${horsCarte.length} plot${horsCarte.length > 1 ? 's' : ''} pas encore sur la carte` + (estPlan(carteFond) ? '.' : ` : trajet trop court d'environ ${Math.max(1, Math.round(reste))} m.`);
@@ -224,11 +235,14 @@ function majOutils() {
 
 // Appelé à la fin de chaque render() de app.js
 function carteRendu() {
+  // circuit masqué par les contrôles du fichier : on reste sur le message, pas de carte
+  const masque = !!(saves[+$('selMain').value].bloques || {})[current];
+  const voirCarte = vue === 'carte' && !masque;
   $('vTab').classList.toggle('on', vue === 'table');
   $('vCarte').classList.toggle('on', vue === 'carte');
-  $('panel').classList.toggle('hidden', vue === 'carte');
-  $('carteBox').classList.toggle('hidden', vue !== 'carte');
-  if (vue !== 'carte') return;
+  $('panel').classList.toggle('hidden', voirCarte);
+  $('carteBox').classList.toggle('hidden', !voirCarte);
+  if (!voirCarte) { mode = null; return; }
   const f = fondDe(current);
   if (!carte || f !== carteFond) { mode = null; construireCarte(f); }
   else carte.invalidateSize();
@@ -295,17 +309,23 @@ $('cPlanDel').onclick = () => {
   render();
 };
 
-// Recherche d'une commune ou d'une adresse (géocodage IGN, sans clé)
-async function chercher() {
+// Aller à des coordonnées GPS collées (ex. depuis Google Maps : 49.2345, 0.0123).
+// Lu sur place : rien n'est envoyé, seules les images de la carte sont téléchargées.
+function lireCoord(txt) {
+  let t = txt.replace(/[NnEe]/g, ' ');
+  // écriture française « 49,2345 ; 0,0123 » : la virgule est la décimale s'il n'y a aucun point
+  if (!/\d\.\d/.test(t)) t = t.replace(/(\d),(\d)/g, '$1.$2');
+  const m = t.match(/(-?\d{1,2}\.\d+)[^\d-]+(-?\d{1,3}\.\d+)/);
+  if (!m) return null;
+  const lat = +m[1], lng = +m[2];
+  return lat > -90 && lat < 90 && lng > -180 && lng < 180 ? [lat, lng] : null;
+}
+function chercher() {
   const q = $('cQ').value.trim();
   if (!q) return;
-  try {
-    const r = await fetch('https://data.geopf.fr/geocodage/search?limit=1&q=' + encodeURIComponent(q));
-    const f = (await r.json()).features[0];
-    if (!f) { alert('Lieu introuvable.'); return; }
-    const [lng, lat] = f.geometry.coordinates;
-    carte.setView([lat, lng], f.properties.type === 'municipality' ? 15 : 17);
-  } catch (e) { alert('Recherche impossible sans réseau.'); }
+  const ll = lireCoord(q);
+  if (!ll) { alert('Colle des coordonnées GPS, par exemple 49.2345, 0.0123 (dans Google Maps : appui long sur la ferme, puis copier les chiffres).'); return; }
+  carte.setView(ll, 18);
 }
 $('cGo').onclick = chercher;
 $('cQ').onkeydown = e => { if (e.key === 'Enter') chercher(); };
