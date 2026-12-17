@@ -84,6 +84,7 @@ input.meta { font-size:15px; padding:5px 7px; border:1px solid #c5cce0; border-r
 #cQ { font-size:15px; padding:9px; border:1px solid #c5cce0; border-radius:6px; width:200px; }
 #cMsg { font-size:14px; color:#7a4f00; min-height:1.2em; margin-bottom:6px; }
 #carteMap { height:65vh; min-height:320px; border-radius:6px; border:1px solid #c5cce0; background:#ddd; }
+#carteMap.trace { touch-action:none; cursor:crosshair; }
 #cLeg { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:8px; font-size:13px; }
 #cLeg span { cursor:pointer; padding:4px 0; } #cLeg span.on { font-weight:bold; }
 #cLeg i { display:inline-block; width:14px; height:14px; border-radius:50%; margin-right:5px; vertical-align:-2px; }
