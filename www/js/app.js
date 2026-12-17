@@ -1,0 +1,482 @@
+let saves = [];   // {name, date, version, circuits:{n:[plots]}}
+let serial = '';
+let current = 1;
+
+
+const fmtDate = d => d ? d.toLocaleDateString('fr-FR') + ' ' + d.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}) : '?';
+
+// lecture avec repli : certains fichiers Android (Drive, Récents) échouent avec la première méthode
+async function readText(f) {
+  try { return await f.text(); }
+  catch (e) {
+    return await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsText(f); });
+  }
+}
+async function loadFiles(fileList) {
+  const files = [...fileList].filter(f => /\.ims$/i.test(f.name));
+  if (!files.length) { alert('Aucun fichier .ims trouvé.'); return; }
+  const out = [];
+  for (const f of files) {
+    let txt;
+    try { txt = await readText(f); }
+    catch (e) { alert(f.name + " : le téléphone n'a pas pu lire ce fichier. Enregistre-le d'abord dans Téléchargements, puis choisis-le depuis Téléchargements ou l'appli Fichiers (pas depuis Drive ou Récents)."); continue; }
+    try { out.push(parseIms(txt, f.name)); }
+    catch (e) { alert(e.message); }
+  }
+  if (!out.length) return;
+  out.sort((a, b) => (b.date || 0) - (a.date || 0));
+  saves = out;
+  const rel = files[0].webkitRelativePath || '';
+  // le numéro du wagon est dans le nom du dossier (ParametersSave_2342843FA), pas dans celui du fichier (date)
+  const m = rel.includes('/') ? rel.split('/').slice(-2)[0].match(/ParametersSaves?_([0-9A-Fa-f]{6,})/) : null;
+  serial = m ? m[1] : '';
+  if (!serial) serial = (prompt('Numéro ou nom du wagon ?') || '').trim() || 'Wagon sans nom';
+  remember(serial, saves);
+  openWagon();
+}
+
+function openWagon() {
+  document.getElementById('serial').textContent = serial;
+  document.getElementById('mFerme').value = meta().ferme || '';
+  document.getElementById('mConc').value = meta().conc || '';
+  showPlaque();
+  document.getElementById('btnHome').classList.remove('hidden');
+  document.getElementById('ver').textContent = 'Logiciel ' + (saves[0].version || '?');
+  const opts = saves.map((s, i) => `<option value="${i}">${fmtDate(s.date)} (${s.name})</option>`).join('');
+  document.getElementById('selMain').innerHTML = opts;
+  document.getElementById('selCmp').innerHTML = '<option value="">(aucune)</option>' + opts;
+  document.getElementById('drop').classList.add('hidden');
+  document.getElementById('view').classList.remove('hidden');
+  document.getElementById('btnXlsx').disabled = false;
+  current = +Object.keys(saves[0].circuits)[0] || 1;
+  hl = null;
+  document.getElementById('nfc').value = '';
+  document.getElementById('nfcRes').innerHTML = '';
+  render();
+}
+
+// Wagons mémorisés dans l'appareil (rien n'est envoyé)
+function remember(id, list) {
+  const m = memLoad();
+  m[id] = { meta: (m[id] && m[id].meta) || {}, at: Date.now(), saves: list.slice(0, 8).map(s => ({ ...s, date: s.date ? s.date.getTime() : null })) };
+  memSave(m);
+}
+// Ferme, concession et noms des circuits, rangés avec le wagon mémorisé
+function meta() { const m = memLoad(); return (m[serial] && m[serial].meta) || {}; }
+function setMeta(fn) {
+  const m = memLoad();
+  if (!m[serial]) return;
+  m[serial].meta = m[serial].meta || {};
+  fn(m[serial].meta); memSave(m);
+}
+const cName = n => ((meta().circuits || {})[n] || '').trim();
+const cLabel = n => 'Circuit ' + n + (cName(n) ? ' - ' + cName(n) : '');
+document.getElementById('mFerme').onchange = e => setMeta(x => x.ferme = e.target.value.trim());
+document.getElementById('mConc').onchange = e => setMeta(x => x.conc = e.target.value.trim());
+
+// Photo de la plaque signalétique : réduite (1200 px, JPEG) pour tenir dans la mémoire du navigateur
+function showPlaque() {
+  const src = meta().plaque, img = document.getElementById('plqImg');
+  img.classList.toggle('hidden', !src); if (src) img.src = src;
+  document.getElementById('plqDel').classList.toggle('hidden', !src);
+  document.getElementById('plqAdd').firstChild.textContent = src ? 'Changer' : 'Photo';
+}
+document.getElementById('plqIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f);
+    const k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const url = c.toDataURL('image/jpeg', 0.75);
+    setMeta(x => x.plaque = url);
+    showPlaque();
+  } catch (err) { alert("Impossible de lire cette photo."); }
+};
+document.getElementById('plqDel').onclick = () => { if (confirm('Retirer la photo de la plaque ?')) { setMeta(x => delete x.plaque); showPlaque(); } };
+document.getElementById('plqImg').onclick = () => { const z = document.getElementById('zoom'); z.firstElementChild.src = meta().plaque; z.classList.remove('hidden'); };
+document.getElementById('zoom').onclick = () => document.getElementById('zoom').classList.add('hidden');
+
+function renderMemo() {
+  const m = memLoad(), ids = Object.keys(m).sort((a, b) => m[b].at - m[a].at);
+  const box = document.getElementById('memo');
+  box.innerHTML = ids.length ? '<b>Wagons mémorisés</b>' + ids.map(id => {
+    const s0 = m[id].saves[0];
+    const d = s0 && s0.date ? new Date(s0.date).toLocaleDateString('fr-FR') : '?';
+    const mt = m[id].meta || {};
+    const who = [mt.ferme, mt.conc].filter(Boolean).map(esc).join(' · ');
+    return `<div><span>${mt.plaque ? `<img src="${mt.plaque}" alt="" style="height:28px;border-radius:3px;vertical-align:middle;margin-right:6px">` : ''}<b>${who || esc(id)}</b>${who ? ' · ' + esc(id) : ''} · sauvegarde du ${d}</span><span><button data-open="${esc(id)}">Ouvrir</button> <button class="del" data-del="${esc(id)}">Retirer</button></span></div>`;
+  }).join('') : '';
+  box.querySelectorAll('[data-open]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const w = memLoad()[b.dataset.open];
+    saves = w.saves.map(s => ({ ...s, date: s.date ? new Date(s.date) : null }));
+    serial = b.dataset.open;
+    remember(serial, saves);
+    openWagon();
+  });
+  box.querySelectorAll('[data-del]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const mm = memLoad(); delete mm[b.dataset.del]; memSave(mm); renderMemo();
+  });
+}
+// Sauvegarde / restauration de tous les wagons mémorisés (+ coches) dans un seul fichier
+document.getElementById('btnBackup').onclick = e => {
+  e.stopPropagation();
+  const m = memLoad();
+  if (!Object.keys(m).length) { alert('Aucun wagon mémorisé à sauvegarder.'); return; }
+  const data = { app:'optiwagon', v:1, date:Date.now(), wagons:m, coches:doneAll() };
+  const d = new Date(), ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type:'application/json' }));
+  a.download = 'Sauvegarde wagons ' + ymd + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+};
+document.getElementById('inBackup').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  let data;
+  try { data = JSON.parse(await readText(f)); } catch (err) { alert("Ce fichier n'est pas une sauvegarde de wagons."); return; }
+  if (!data || data.app !== 'optiwagon' || !data.wagons) { alert("Ce fichier n'est pas une sauvegarde de wagons."); return; }
+  const m = memLoad(), ids = Object.keys(data.wagons);
+  const dup = ids.filter(id => m[id]);
+  if (dup.length && !confirm(`${dup.length} wagon(s) déjà présent(s) (${dup.join(', ')}) seront remplacés par la version du fichier. Continuer ?`)) return;
+  ids.forEach(id => { m[id] = data.wagons[id]; });
+  memSave(m);
+  const c = doneAll();
+  for (const id in (data.coches || {})) if (ids.includes(id)) c[id] = data.coches[id];
+  doneSave(c);
+  renderMemo();
+  alert(ids.length + ' wagon(s) restauré(s).');
+};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let hl = null;
+
+// Plots cochés pendant le tour du circuit, mémorisés par wagon et par circuit
+function doneSet(n) { const d = doneAll(); return new Set(((d[serial] || {})[n]) || []); }
+function setDone(n, arr) { const d = doneAll(); (d[serial] = d[serial] || {})[n] = arr; doneSave(d); }
+function toggleDone(n, i) { const s = doneSet(n); s.has(i) ? s.delete(i) : s.add(i); setDone(n, [...s]); }
+
+function render() {
+  const s = saves[+document.getElementById('selMain').value];
+  const ci = document.getElementById('selCmp').value;
+  const c = ci === '' ? null : saves[+ci];
+  const nums = [...new Set([...Object.keys(s.circuits), ...(c ? Object.keys(c.circuits) : [])])].map(Number).sort((a, b) => a - b);
+  if (!nums.includes(current)) current = nums[0];
+  document.getElementById('tabs').innerHTML = nums.map(n => {
+    const pl = s.circuits[n] || [];
+    const nw = pl.reduce((a, p, i) => a + Object.keys(checks(p, pl, i)).length, 0);
+    const dn = doneSet(n).size;
+    return `<div class="tab ${n === current ? 'on' : ''}" data-n="${n}">Circuit ${n}${cName(n) ? ` <span class="cn">${esc(cName(n))}</span>` : ''} <span class="n">(${dn ? dn + '/' : ''}${pl.length})</span>${nw ? ` <span class="w">⚠${nw}</span>` : ''}</div>`;
+  }).join('');
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => { current = +t.dataset.n; render(); });
+
+  const plots = s.circuits[current] || [];
+  const old = c ? (c.circuits[current] || []) : null;
+  const cols = [['type','Type de plot'],['vitesse','Vitesse'],['attente',"Temps d'attente (s)"],['cote','Côté de déchargement'],['profil','Profil de sécurité'],['lame','Activation lame'],['tel','Badge']];
+  let h = '<table><tr><th>N° du plot</th>' + cols.map(x => `<th>${x[1]}</th>`).join('') + '<th>Remarques</th></tr>';
+  const n = Math.max(plots.length, old ? old.length : 0);
+  for (let i = 0; i < n; i++) {
+    const p = plots[i], o = old ? old[i] : null;
+    if (!p) { h += `<tr><td>${i}</td><td class="chg" colspan="${cols.length}">Plot supprimé (était ${o.type}, badge ${o.tel})</td><td></td></tr>`; continue; }
+    const w = checks(p, plots, i);
+    const cl = [p.badge === hl ? 'hl' : '', doneSet(current).has(i) ? 'ok' : '', guide && i === nextExpected() ? 'next' : ''].join(' ').trim();
+    h += `<tr data-i="${i}"${cl ? ` class="${cl}"` : ''}><td>${i}</td>`;
+    for (const [k] of cols) {
+      let cls = w[k] ? 'warn' : '', val = p[k] === '' ? '' : p[k];
+      if (old) {
+        if (!o) cls = 'chg';
+        else if (String(o[k]) !== String(p[k])) { cls = 'chg'; val = `<span class="old">${o[k] === '' ? '0' : o[k]}</span>${val === '' ? '0' : val}`; }
+      }
+      h += `<td class="${cls}">${val}</td>`;
+    }
+    h += `<td class="rem">${Object.values(w).join(' · ')}${old && !o ? 'Plot ajouté' : ''}</td></tr>`;
+  }
+  h += '</table>';
+  if (c) {
+    const gone = Object.keys(c.circuits).filter(k => !s.circuits[k]);
+    const added = Object.keys(s.circuits).filter(k => !c.circuits[k]);
+    if (gone.length || added.length) h += `<h3>Circuits</h3><ul class="list">${added.map(k => `<li>Circuit ${k} créé</li>`).join('')}${gone.map(k => `<li>Circuit ${k} effacé</li>`).join('')}</ul>`;
+  }
+  const nd = doneSet(current).size;
+  h = `<div class="prog"><span>Nom du circuit ${current} : <input id="cName" class="cname" placeholder="ex. Vaches laitières" value="${esc(cName(current))}"></span></div>`
+    + `<div class="prog"><span>Touche une ligne pour la cocher : <b>${nd} / ${plots.length}</b> plots vérifiés</span>${nd ? '<button id="btnReset">Tout décocher</button>' : ''}</div>` + h;
+  document.getElementById('panel').innerHTML = h;
+  document.getElementById('cName').onchange = e => { const v = e.target.value.trim(); setMeta(x => { x.circuits = x.circuits || {}; x.circuits[current] = v; }); render(); };
+  document.querySelectorAll('#panel tr[data-i]').forEach(tr => tr.onclick = () => { toggleDone(current, +tr.dataset.i); render(); });
+  renderGuide();
+  const rb = document.getElementById('btnReset');
+  if (rb) rb.onclick = () => { if (confirm('Décocher tous les plots du circuit ' + current + ' ?')) { setDone(current, []); render(); } };
+}
+
+
+// Onglets "Recherche" + "Tous les plots" : on colle l'UID lu par l'appli NFC, Excel retrouve le plot.
+function addSearchSheets(wb, s) {
+  const F = { name:'Arial', sz:10 };
+  const thin = { style:'thin', color:{ rgb:'808080' } };
+  const border = { top:thin, bottom:thin, left:thin, right:thin };
+  const head = { font:{ ...F, bold:true, color:{ rgb:'FFFFFF' } }, fill:{ fgColor:{ rgb:'1F3FA6' } }, alignment:{ horizontal:'center' }, border };
+  const cell = { font:F, alignment:{ horizontal:'center' }, border };
+
+  // table complète
+  const rows = [['Clé','Badge','Circuit','Plot','Type de plot','Vitesse',"Temps d'attente (s)",'Profil de sécurité','Activation lame','Rang']];
+  for (const n of Object.keys(s.circuits).map(Number).sort((a, b) => a - b))
+    s.circuits[n].forEach((p, i) => rows.push([p.tel.replace(/:/g, ''), p.tel, cLabel(n), i, p.type, p.vitesse, p.attente, p.profil, p.lame, null]));
+  const last = rows.length;
+  const all = XLSX.utils.aoa_to_sheet(rows);
+  for (let r = 2; r <= last; r++)
+    all['J' + r] = { t:'n', f:`IF(A${r}=Recherche!$E$3,COUNTIF(A$2:A${r},Recherche!$E$3),"")` };
+  for (let r = 0; r < last; r++) for (let c = 0; c < 10; c++) {
+    const ref = XLSX.utils.encode_cell({ r, c });
+    if (!all[ref]) all[ref] = { t:'s', v:'' };
+    all[ref].s = r === 0 ? head : cell;
+  }
+  all['!cols'] = [{ hidden:true, wch:10 }, { wch:13 }, { wch:26 }, { wch:7 }, { wch:13 }, { wch:10 }, { wch:18 }, { wch:16 }, { wch:14 }, { hidden:true, wch:6 }];
+
+  // page de recherche
+  const S = XLSX.utils.aoa_to_sheet([
+    ['Recherche d\'un badge' + (serial ? ' - wagon ' + serial : '')],
+    [],
+    ['Colle ici le numéro lu par l\'appli NFC :', '', ''],
+    ['Résultat :'],
+    [],
+    ['Circuit','Plot','Type de plot','Vitesse',"Temps d'attente (s)",'Profil de sécurité','Activation lame']
+  ]);
+  S['!merges'] = [{ s:{ r:0, c:0 }, e:{ r:0, c:6 } }, { s:{ r:2, c:0 }, e:{ r:2, c:1 } }, { s:{ r:2, c:2 }, e:{ r:2, c:3 } }, { s:{ r:3, c:1 }, e:{ r:3, c:6 } }];
+  S['A1'].s = { font:{ name:'Arial', sz:14, bold:true } };
+  S['A3'].s = { font:{ ...F, bold:true } };
+  S['C3'] = { t:'s', v:'', s:{ font:{ name:'Arial', sz:12, bold:true }, fill:{ fgColor:{ rgb:'FFFF00' } }, border, alignment:{ horizontal:'center' } } };
+  S['D3'] = { t:'s', v:'', s:{ fill:{ fgColor:{ rgb:'FFFF00' } }, border } };
+  // clé normalisée : 8 premiers caractères hexa, sans séparateurs
+  S['E3'] = { t:'s', f:'UPPER(LEFT(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(TRIM(C3),":","")," ",""),"-",""),8))', s:{ font:{ name:'Arial', sz:8, color:{ rgb:'FFFFFF' } } } };
+  S['A4'].s = { font:{ ...F, bold:true } };
+  const cnt = `COUNTIF('Tous les plots'!$A$2:$A$${last},$E$3)`;
+  S['B4'] = { t:'s', f:`IF(C3="","",IF(${cnt}=0,"Badge absent de ce wagon",${cnt}&" plot(s) trouvé(s)"))`, s:{ font:{ name:'Arial', sz:12, bold:true, color:{ rgb:'1E8449' } } } };
+  for (let c = 0; c < 7; c++) S[XLSX.utils.encode_cell({ r:5, c })].s = head;
+  const srcCol = ['C','D','E','F','G','H','I'];
+  for (let k = 1; k <= 12; k++) {
+    const r = 6 + k;
+    srcCol.forEach((col, c) => {
+      S[XLSX.utils.encode_cell({ r:r - 1, c })] = {
+        t:'s', f:`IFERROR(INDEX('Tous les plots'!$${col}$2:$${col}$${last},MATCH(${k},'Tous les plots'!$J$2:$J$${last},0)),"")`,
+        s: k % 2 ? cell : { ...cell, fill:{ fgColor:{ rgb:'D9E1F2' } } }
+      };
+    });
+  }
+  S['!ref'] = 'A1:G18';
+  S['!cols'] = [{ wch:26 }, { wch:8 }, { wch:13 }, { wch:10 }, { wch:18 }, { wch:16 }, { wch:14 }];
+  S['A20'] = { t:'s', v:'Avec l\'appli NFC, copie le numéro du tag (ex. 5A:61:46:14:53:01:04:E0) et colle-le dans la case jaune.', s:{ font:{ name:'Arial', sz:9, italic:true, color:{ rgb:'666666' } } } };
+  S['!ref'] = 'A1:G20';
+
+  XLSX.utils.book_append_sheet(wb, S, 'Recherche');
+  XLSX.utils.book_append_sheet(wb, all, 'Tous les plots');
+  // la recherche en premier onglet
+  wb.SheetNames = ['Recherche', ...wb.SheetNames.filter(n => n !== 'Recherche')];
+}
+
+function exportXlsx() {
+  const s = saves[+document.getElementById('selMain').value];
+  const wb = XLSX.utils.book_new();
+  const thin = { style:'thin', color:{ rgb:'808080' } };
+  const border = { top:thin, bottom:thin, left:thin, right:thin };
+  const base = { font:{ name:'Arial', sz:10 }, alignment:{ horizontal:'center' }, border };
+  const head = { font:{ name:'Arial', sz:10, bold:true, color:{ rgb:'FFFFFF' } }, fill:{ fgColor:{ rgb:'1F3FA6' } }, alignment:{ horizontal:'center' }, border };
+  const hdr = ['N° du plot','Type de plot','Vitesse',"Temps d'attente (s)",'Côté de déchargement','Profil de sécurité','Activation lame','Badge','Remarques'];
+  for (const n of Object.keys(s.circuits).map(Number).sort((a, b) => a - b)) {
+    const plots = s.circuits[n];
+    const rows = [
+      [`Réglage ${cLabel(n)}`],
+      ['Nom du circuit : ' + cName(n), '', 'Date : ' + (s.date ? s.date.toLocaleDateString('fr-FR') : ''), '', 'Opérateur :', '', 'Wagon : ' + serial],
+      ['Ferme : ' + (meta().ferme || ''), '', 'Concession : ' + (meta().conc || '')],
+      hdr,
+      ...plots.map((p, i) => [i, p.type, p.vitesse, p.attente, p.cote, p.profil, p.lame, p.tel, Object.values(checks(p, plots, i)).join(' · ')])
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!merges'] = [{ s:{ r:0, c:0 }, e:{ r:0, c:8 } }];
+    ws['!cols'] = [11,14,12,19,22,17,15,13,34].map(w => ({ wch:w }));
+    ws['A1'].s = { font:{ name:'Arial', sz:14, bold:true }, alignment:{ horizontal:'center' } };
+    for (const a of ['A2','C2','E2','G2','A3','C3']) if (ws[a]) ws[a].s = { font:{ name:'Arial', sz:10 } };
+    for (let c = 0; c < 9; c++) {
+      ws[XLSX.utils.encode_cell({ r:3, c })].s = head;
+      for (let r = 4; r < 4 + plots.length; r++) {
+        const ref = XLSX.utils.encode_cell({ r, c });
+        if (!ws[ref]) ws[ref] = { t:'s', v:'' };
+        const st = JSON.parse(JSON.stringify(base));
+        if ((r - 4) % 2) st.fill = { fgColor:{ rgb:'D9E1F2' } };
+        if (c === 8) { st.alignment = { horizontal:'left' }; st.font.color = { rgb:'B9770E' }; }
+        ws[ref].s = st;
+      }
+    }
+    XLSX.utils.book_append_sheet(wb, ws, ('C' + n + (cName(n) ? ' ' + cName(n) : '')).replace(/[\[\]:*?\/\\]/g, ' ').slice(0, 31));
+  }
+  addSearchSheets(wb, s);
+  const d = s.date ? s.date.toISOString().slice(0, 10) : 'sauvegarde';
+  const fe = (meta().ferme || '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim();
+  XLSX.writeFile(wb, `Reglage circuits OptiWagon ${fe ? fe + ' ' : ''}${serial} ${d}.xlsx`);
+}
+
+document.getElementById('inDir').onchange = e => loadFiles(e.target.files);
+document.getElementById('inFiles').onchange = e => loadFiles(e.target.files);
+document.getElementById('selMain').onchange = render;
+document.getElementById('selCmp').onchange = render;
+document.getElementById('btnXlsx').onclick = exportXlsx;
+stockageInit().then(renderMemo);
+
+// Le téléphone affiche l'UID ISO 15693 octet par octet (ex. 5A:61:46:14:53:01:04:E0).
+// Le wagon garde les 4 premiers octets dans l'ordre inverse : 1446615A.
+function nfcToBadge(txt) {
+  const hex = txt.toUpperCase().replace(/[^0-9A-F]/g, '');
+  if (hex.length === 16 || (hex.length === 8 && /[:\s-]/.test(txt))) {
+    const b = hex.slice(0, 8).match(/../g);
+    return b.reverse().join('');
+  }
+  return hex.length === 8 ? hex : null;
+}
+function findBadge() {
+  const out = document.getElementById('nfcRes');
+  const v = document.getElementById('nfc').value.trim();
+  if (!v) { out.innerHTML = ''; hl = null; render(); return; }
+  const badge = nfcToBadge(v);
+  if (!badge) { out.innerHTML = '<div class="miss">Numéro non reconnu</div>'; return; }
+  const s = saves[+document.getElementById('selMain').value];
+  const hits = [];
+  for (const n in s.circuits) s.circuits[n].forEach((p, i) => { if (p.badge === badge) hits.push([+n, i, p]); });
+  hl = badge;
+  const tel = badge.match(/../g).reverse().join(':');
+  out.innerHTML = hits.length
+    ? '<div class="hits">' + hits.map(([n, i, p]) => `<div class="hit" data-c="${n}"><b>${esc(cLabel(n))} · plot ${i}</b><br>${esc(p.type)} · ${p.vitesse}${p.attente ? ' · ' + p.attente + ' s' : ''} · profil ${p.profil} · lame ${p.lame}</div>`).join('') + '</div>'
+    : `<div class="miss">${tel} : badge absent de cette sauvegarde</div>`;
+  out.querySelectorAll('.hit').forEach(x => x.onclick = () => { current = +x.dataset.c; render(); document.querySelector('tr.hl')?.scrollIntoView({ block:'center', behavior:'smooth' }); });
+  if (guide) { guideScan(hits, tel); return; }
+  if (hits.length && !hits.some(x => x[0] === current)) current = hits[0][0];
+  // hors tour guidé, le scan ne fait qu'afficher : rien n'est coché
+  render();
+  if (navigator.vibrate) navigator.vibrate(hits.length ? 200 : [120, 80, 120, 80, 120]);
+  beep(hits.length > 0 ? 'ok' : 'bad');
+}
+
+// ---- Tour guidé : on suit le circuit affiché dans l'ordre des plots ----
+let guide = false, guideMsg = null;
+function curPlots() { return saves[+document.getElementById('selMain').value].circuits[current] || []; }
+function nextExpected() {
+  const d = doneSet(current), n = curPlots().length;
+  for (let i = 0; i < n; i++) if (!d.has(i)) return i;
+  return -1;
+}
+function renderGuide() {
+  const g = document.getElementById('guide');
+  g.classList.toggle('hidden', !guide);
+  if (!guide) return;
+  const pl = curPlots(), nx = nextExpected(), d = doneSet(current).size;
+  let top;
+  if (nx < 0) top = `<div class="next">Circuit ${current} terminé : ${pl.length} / ${pl.length} plots ✓</div>`;
+  else {
+    const p = pl[nx];
+    top = `<div>${esc(cLabel(current))} · ${d} / ${pl.length} vérifiés</div><div class="next">Prochain : plot ${nx} · ${esc(p.type)}</div>
+      <div>${p.vitesse}${p.attente ? ' · ' + p.attente + ' s' : ''} · profil ${p.profil} · lame ${p.lame} · badge ${p.tel}</div>`;
+  }
+  g.innerHTML = top + (guideMsg ? `<div class="msg ${guideMsg[0]}">${guideMsg[1]}</div>` : '');
+}
+function guideScan(hits, tel) {
+  const nx = nextExpected();
+  const mine = hits.filter(x => x[0] === current).map(x => x[1]);
+  let kind, msg;
+  if (!mine.length) {
+    const ail = hits.map(x => 'circuit ' + x[0] + ' plot ' + x[1]).join(', ');
+    kind = 'bad'; msg = `${tel} n'est pas dans le circuit ${current}` + (ail ? ` (il est en ${ail})` : ' ni dans aucun circuit');
+  } else {
+    const d = doneSet(current);
+    // si le badge sert plusieurs fois dans le circuit, on prend l'occurrence non vérifiée la plus proche
+    const i = mine.find(k => k >= nx && !d.has(k)) ?? mine.find(k => !d.has(k)) ?? mine[0];
+    if (d.has(i)) { kind = 'warn'; msg = `Plot ${i} déjà vérifié`; }
+    else if (i === nx) { toggleDone(current, i); kind = 'ok'; msg = `Plot ${i} OK`; }
+    else if (i > nx) {
+      toggleDone(current, i);
+      const skipped = []; for (let k = nx; k < i; k++) if (!d.has(k)) skipped.push(k);
+      kind = 'warn'; msg = `Plot ${i} validé, mais plot${skipped.length > 1 ? 's' : ''} ${skipped.join(', ')} sauté${skipped.length > 1 ? 's' : ''} : badge manquant, illisible ou mal placé ?`;
+    } else { toggleDone(current, i); kind = 'warn'; msg = `Plot ${i} validé, mais arrivé dans le désordre`; }
+  }
+  if (kind !== 'bad' && nextExpected() < 0) { kind = 'end'; msg = 'Circuit terminé, tous les plots sont vérifiés'; }
+  guideMsg = [kind === 'end' ? 'ok' : kind, msg];
+  render();
+  document.querySelector('tr.next')?.scrollIntoView({ block:'center', behavior:'smooth' });
+  if (navigator.vibrate) navigator.vibrate({ ok:200, end:[200, 100, 200, 100, 400], warn:[300, 150, 300], bad:[120, 80, 120, 80, 120] }[kind]);
+  beep(kind);
+}
+document.getElementById('btnGuide').onclick = () => {
+  guide = !guide; guideMsg = null;
+  const b = document.getElementById('btnGuide');
+  b.classList.toggle('on', guide); b.textContent = guide ? 'Arrêter le tour' : 'Tour guidé';
+  try { if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
+  render();
+  if (guide) document.querySelector('tr.next')?.scrollIntoView({ block:'center', behavior:'smooth' });
+};
+
+// Bip : aigu si trouvé, deux bips graves si inconnu
+let audio = null;
+function beep(kind) {
+  const tones = {
+    ok:   [[1320, 0, .15]],
+    warn: [[880, 0, .18], [660, .25, .25]],
+    bad:  [[330, 0, .15], [330, .22, .15]],
+    end:  [[880, 0, .12], [1100, .15, .12], [1320, .3, .3]]
+  };
+  try {
+    if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = audio.currentTime;
+    (tones[kind] || tones.ok).forEach(([f, d, len]) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.frequency.value = f; o.type = 'square';
+      g.gain.setValueAtTime(.25, t0 + d); g.gain.exponentialRampToValueAtTime(.001, t0 + d + len);
+      o.connect(g).connect(audio.destination); o.start(t0 + d); o.stop(t0 + d + len);
+    });
+  } catch (e) {}
+}
+
+// Scan NFC (Chrome Android, page en https)
+let nfcCtrl = null;
+if ('NDEFReader' in window) document.getElementById('btnScan').classList.remove('hidden');
+document.getElementById('btnScan').onclick = async () => {
+  const btn = document.getElementById('btnScan'), st = document.getElementById('scanSt');
+  if (nfcCtrl) { nfcCtrl.abort(); nfcCtrl = null; btn.textContent = 'Scanner NFC'; btn.classList.remove('on'); st.textContent = ''; return; }
+  // le navigateur n'autorise le son qu'après un appui : on prépare l'audio ici
+  try { if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
+  try {
+    const r = new NDEFReader();
+    nfcCtrl = new AbortController();
+    await r.scan({ signal: nfcCtrl.signal });
+    btn.textContent = 'Scan actif - arrêter'; btn.classList.add('on');
+    st.textContent = 'Pose le dos du téléphone sur le plot.';
+    r.onreading = ev => { if (ev.serialNumber) { document.getElementById('nfc').value = ev.serialNumber.toUpperCase(); findBadge(); } };
+    r.onreadingerror = () => { st.textContent = 'Lecture ratée, recommence en gardant le téléphone immobile.'; };
+  } catch (err) {
+    nfcCtrl = null;
+    st.textContent = err.name === 'NotAllowedError' ? 'Autorisation NFC refusée : autorise-la dans les réglages du site.' : 'Erreur NFC : ' + err.message;
+  }
+};
+document.getElementById('btnHome').onclick = () => {
+  document.getElementById('view').classList.add('hidden');
+  document.getElementById('drop').classList.remove('hidden');
+  document.getElementById('btnXlsx').disabled = true;
+  renderMemo();
+};
+document.getElementById('nfc').oninput = findBadge;
+
+// glisser-déposer, y compris un dossier entier
+const drop = document.getElementById('drop');
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = async e => {
+  e.preventDefault(); drop.classList.remove('over');
+  const files = [];
+  const walk = entry => new Promise(res => {
+    if (entry.isFile) entry.file(f => { Object.defineProperty(f, 'webkitRelativePath', { value: entry.fullPath.replace(/^\//, '') }); files.push(f); res(); });
+    else entry.createReader().readEntries(async ents => { for (const x of ents) await walk(x); res(); });
+  });
+  for (const it of e.dataTransfer.items) { const en = it.webkitGetAsEntry && it.webkitGetAsEntry(); if (en) await walk(en); }
+  loadFiles(files.length ? files : e.dataTransfer.files);
+};
+document.body.ondragover = e => e.preventDefault();
+document.body.ondrop = e => e.preventDefault();
