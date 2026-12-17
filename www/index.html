@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Réglages circuits OptiWagon</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <h1>Réglages circuits OptiWagon</h1>
+  <label class="btn" id="lblDir">Ouvrir un dossier de sauvegarde<input id="inDir" type="file" webkitdirectory class="hidden"></label>
+  <label class="btn">Ouvrir des fichiers .ims<input id="inFiles" type="file" accept=".ims" multiple class="hidden"></label>
+  <button id="btnXlsx" disabled>Exporter Excel</button>
+  <button id="btnHome" class="hidden">Wagons</button>
+</header>
+<main>
+  <div id="drop">Glisse ici le dossier ParametersSave_… ou un ou plusieurs fichiers .ims
+    <div class="memo" id="memo"></div>
+    <div class="bk">
+      <button id="btnBackup">Sauvegarder mes wagons</button>
+      <label class="btn">Restaurer une sauvegarde<input id="inBackup" type="file" accept=".json,application/json" class="hidden"></label>
+    </div>
+  </div>
+  <div id="view" class="hidden">
+    <div class="info">
+      <span>Wagon : <b id="serial">-</b></span>
+      <span>Ferme : <input id="mFerme" class="meta" placeholder="Nom de la ferme"></span>
+      <span>Concession : <input id="mConc" class="meta" placeholder="Concession"></span>
+      <span class="plq">Plaque : <img id="plqImg" class="hidden" alt="Plaque signalétique">
+        <label class="btn small" id="plqAdd">Photo<input id="plqIn" type="file" accept="image/*" capture="environment" class="hidden"></label>
+        <button class="small del hidden" id="plqDel">Retirer</button></span>
+      <span>Sauvegarde affichée :
+        <select id="selMain"></select></span>
+      <span>Comparer avec :
+        <select id="selCmp"><option value="">(aucune)</option></select></span>
+      <span id="ver"></span>
+    </div>
+    <div class="search">
+      <div class="row">
+        <input id="nfc" placeholder="Rechercher un badge : 5A:61:46:14:53:01:04:E0">
+        <button id="btnScan" class="hidden">Scanner NFC</button>
+        <button id="btnGuide">Tour guidé</button>
+      </div>
+      <div id="scanSt"></div>
+      <div id="guide" class="hidden"></div>
+      <div id="nfcRes"></div>
+    </div>
+    <div class="tabs" id="tabs"></div>
+    <div class="panel" id="panel"></div>
+    <p class="note">Les cases orange signalent un réglage inhabituel à vérifier, pas forcément une erreur. En mode comparaison, les cases rouges montrent ce qui a changé, l'ancienne valeur barrée.</p>
+  </div>
+</main>
+
+<div id="zoom" class="hidden"><img alt="Plaque signalétique"></div>
+<script src="lib/xlsx.bundle.js"></script>
+<script src="js/ims.js"></script>
+<script src="js/stockage.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
