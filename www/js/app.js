@@ -3,6 +3,29 @@ let serial = '';
 let current = 1;
 
 
+// Appli Android (Capacitor) ou navigateur
+const natif = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+
+// Enregistre un fichier créé par l'outil. Navigateur : téléchargement classique.
+// Appli Android : le fichier est préparé puis le menu Partager s'ouvre (Fichiers, Drive, mail, WhatsApp…)
+async function enregistrer(nom, blob) {
+  if (!natif) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = nom;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    return;
+  }
+  try {
+    const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+    const { Filesystem, Share } = Capacitor.Plugins;
+    const f = await Filesystem.writeFile({ path: nom, data: b64, directory: 'CACHE' });
+    await Share.share({ title: nom, files: [f.uri] });
+  } catch (e) {
+    if (!/cancel/i.test(e && e.message || '')) alert("Impossible d'enregistrer le fichier : " + (e && e.message || e));
+  }
+}
+
 const fmtDate = d => d ? d.toLocaleDateString('fr-FR') + ' ' + d.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'}) : '?';
 
 // lecture avec repli : certains fichiers Android (Drive, Récents) échouent avec la première méthode
@@ -143,10 +166,7 @@ document.getElementById('btnBackup').onclick = async e => {
     }
   }
   const d = new Date(), ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type:'application/json' }));
-  a.download = 'Sauvegarde wagons ' + ymd + '.json';
-  document.body.appendChild(a); a.click(); a.remove();
+  enregistrer('Sauvegarde wagons ' + ymd + '.json', new Blob([JSON.stringify(data)], { type:'application/json' }));
 };
 document.getElementById('inBackup').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
@@ -350,7 +370,9 @@ function exportXlsx() {
   addSearchSheets(wb, s);
   const d = s.date ? s.date.toISOString().slice(0, 10) : 'sauvegarde';
   const fe = (meta().ferme || '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim();
-  XLSX.writeFile(wb, `Reglage circuits OptiWagon ${fe ? fe + ' ' : ''}${serial} ${d}.xlsx`);
+  const xl = XLSX.write(wb, { bookType:'xlsx', type:'array' });
+  enregistrer(`Reglage circuits OptiWagon ${fe ? fe + ' ' : ''}${serial} ${d}.xlsx`,
+    new Blob([xl], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
 }
 
 document.getElementById('inDir').onchange = e => loadFiles(e.target.files);
@@ -471,27 +493,45 @@ function beep(kind) {
   } catch (e) {}
 }
 
-// Scan NFC (Chrome Android, page en https)
-let nfcCtrl = null;
-if ('NDEFReader' in window) document.getElementById('btnScan').classList.remove('hidden');
+// Scan NFC : lecteur natif dans l'appli Android, Web NFC dans Chrome Android (page en https)
+let nfcCtrl = null, nfcEcoute = null;
+const nfcNatif = natif && Capacitor.Plugins.NfcUid;
+if (nfcNatif || 'NDEFReader' in window) document.getElementById('btnScan').classList.remove('hidden');
+function badgeLu(sn) { document.getElementById('nfc').value = sn.toUpperCase(); findBadge(); }
 document.getElementById('btnScan').onclick = async () => {
   const btn = document.getElementById('btnScan'), st = document.getElementById('scanSt');
-  if (nfcCtrl) { nfcCtrl.abort(); nfcCtrl = null; btn.textContent = 'Scanner NFC'; btn.classList.remove('on'); st.textContent = ''; return; }
+  const arret = () => { btn.textContent = 'Scanner NFC'; btn.classList.remove('on'); st.textContent = ''; };
+  if (nfcCtrl) { nfcCtrl.abort(); nfcCtrl = null; arret(); return; }
+  if (nfcEcoute) { nfcEcoute.remove(); nfcEcoute = null; nfcNatif.arreter(); arret(); return; }
   // le navigateur n'autorise le son qu'après un appui : on prépare l'audio ici
   try { if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
+  const actif = () => { btn.textContent = 'Scan actif - arrêter'; btn.classList.add('on'); st.textContent = 'Pose le dos du téléphone sur le plot.'; };
+  if (nfcNatif) {
+    try {
+      await nfcNatif.demarrer();
+      nfcEcoute = await nfcNatif.addListener('badge', ev => { if (ev.serialNumber) badgeLu(ev.serialNumber); });
+      actif();
+    } catch (err) { st.textContent = (err && err.message) || 'Erreur NFC'; }
+    return;
+  }
   try {
     const r = new NDEFReader();
     nfcCtrl = new AbortController();
     await r.scan({ signal: nfcCtrl.signal });
-    btn.textContent = 'Scan actif - arrêter'; btn.classList.add('on');
-    st.textContent = 'Pose le dos du téléphone sur le plot.';
-    r.onreading = ev => { if (ev.serialNumber) { document.getElementById('nfc').value = ev.serialNumber.toUpperCase(); findBadge(); } };
+    actif();
+    r.onreading = ev => { if (ev.serialNumber) badgeLu(ev.serialNumber); };
     r.onreadingerror = () => { st.textContent = 'Lecture ratée, recommence en gardant le téléphone immobile.'; };
   } catch (err) {
     nfcCtrl = null;
     st.textContent = err.name === 'NotAllowedError' ? 'Autorisation NFC refusée : autorise-la dans les réglages du site.' : 'Erreur NFC : ' + err.message;
   }
 };
+// Bouton retour d'Android : revient à la liste des wagons, puis quitte l'appli
+if (natif && Capacitor.Plugins.App) Capacitor.Plugins.App.addListener('backButton', () => {
+  if (!document.getElementById('zoom').classList.contains('hidden')) document.getElementById('zoom').classList.add('hidden');
+  else if (!document.getElementById('view').classList.contains('hidden')) document.getElementById('btnHome').click();
+  else Capacitor.Plugins.App.exitApp();
+});
 document.getElementById('btnHome').onclick = () => {
   document.getElementById('view').classList.add('hidden');
   document.getElementById('drop').classList.remove('hidden');

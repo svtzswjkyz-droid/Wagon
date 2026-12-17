@@ -1,0 +1,8 @@
+{
+  "appId": "fr.alleaume.optiwagon",
+  "appName": "OptiWagon",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}
