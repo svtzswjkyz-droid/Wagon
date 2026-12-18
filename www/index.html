@@ -37,6 +37,7 @@
   <div id="view" class="hidden">
     <div id="alertes" class="alertes hidden"></div>
     <div id="depuis" class="depuis hidden"></div>
+    <button id="infoResume" class="info-resume"></button>
     <div class="info">
       <span>Wagon : <b id="serial">-</b></span>
       <span>Ferme : <input id="mFerme" class="meta" placeholder="Nom de la ferme"></span>
@@ -54,7 +55,7 @@
     </div>
     <div class="search">
       <div class="row">
-        <input id="nfc" placeholder="Rechercher un badge : 5A:61:46:14:53:01:04:E0">
+        <input id="nfc" class="hidden" aria-hidden="true">
         <button id="btnScan" class="hidden">Scanner NFC</button>
         <button id="btnGuide">Tour guidé</button>
       </div>

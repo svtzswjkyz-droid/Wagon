@@ -82,6 +82,14 @@ async function lireIms(files) {
   return out.sort((a, b) => (b.date || 0) - (a.date || 0));
 }
 
+// Téléphone : le bloc ferme / concession / sauvegarde est replié en une ligne, un appui l'ouvre
+function majResume() {
+  const s = saves[+document.getElementById('selMain').value] || saves[0], mt = meta();
+  document.getElementById('infoResume').innerHTML = `<span><b>${esc(mt.ferme || 'Wagon ' + serial)}</b> · ${mt.ferme ? esc(serial) + ' · ' : ''}sauvegarde du ${s && s.date ? s.date.toLocaleDateString('fr-FR') : '?'}</span><i>${document.body.classList.contains('info-ouverte') ? '▲' : '▼'}</i>`;
+}
+document.getElementById('infoResume').onclick = () => { document.body.classList.toggle('info-ouverte'); majResume(); };
+['mFerme', 'mConc', 'selMain'].forEach(id => document.getElementById(id).addEventListener('change', () => majResume()));
+
 function openWagon() {
   document.getElementById('serial').textContent = serial;
   document.getElementById('mFerme').value = meta().ferme || '';
@@ -102,6 +110,8 @@ function openWagon() {
   document.getElementById('btnXlsx').disabled = false;
   document.getElementById('btnPdf').disabled = false;
   current = +Object.keys(saves[0].circuits)[0] || 1;
+  document.body.classList.remove('info-ouverte');
+  majResume();
   hl = null;
   carteReset();
   renderDepuis();
