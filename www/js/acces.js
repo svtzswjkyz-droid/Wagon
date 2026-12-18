@@ -1,7 +1,7 @@
 // Code d'accès commun, demandé une fois par appareil puis retenu.
 // Il décourage les curieux, mais ne protège pas vraiment : le code de l'outil reste lisible.
 // Pour changer le code : remplacer CODE_EMPREINTE par sha256('optiwagon:' + nouveau code).
-const CODE_EMPREINTE = 'b384bb057af1f8293a806d270489b7e1b137f083c31ca616e0819ea93a1192a6';
+const CODE_EMPREINTE = 'd9b793584343e39d0b9ebb3cfcab95a617eab5e1d48459341b69cdc80bbf64b6';
 (function () {
   let ok = false;
   try { ok = localStorage.getItem('owAcces') === CODE_EMPREINTE; } catch (e) {}
