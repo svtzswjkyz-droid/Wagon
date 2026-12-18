@@ -107,7 +107,7 @@ input.meta { font-size:15px; padding:5px 7px; border:1px solid #c5cce0; border-r
   #carteMap { height:60vh; }
   #cQ { width:150px; }
   header { padding:10px 12px; gap:8px; }
-  header h1 { width:100%; font-size:17px; }
+  header h1 { flex:1; font-size:18px; }
   #lblDir { display:none; }
   main { padding:10px; }
   .info { gap:10px; font-size:13px; }
@@ -181,9 +181,50 @@ td .charg { font-size:11px; color:#1f3fa6; font-weight:bold; }
 .qrcadre { position:absolute; left:50%; top:45%; width:70vmin; height:70vmin; transform:translate(-50%,-50%); border:4px solid #fff; border-radius:12px; box-shadow:0 0 0 2000px rgba(0,0,0,.35); }
 .qrbas { position:absolute; left:0; right:0; bottom:0; padding:16px; background:rgba(0,0,0,.7); color:#fff; font-size:18px; text-align:center; }
 .qrbas button { margin-top:10px; min-height:50px; width:100%; font-size:17px; }
-.sauv p { font-size:13px; color:var(--gris); margin:4px 0 8px; font-weight:normal; text-align:left; }
-.sauv { text-align:left; }
-#btnQrScan { min-height:50px; font-size:16px; background:var(--bleu); color:#fff; }
 @media print { body > *:not(#qrBox) { display:none !important; } #qrBox { position:static; background:none; padding:0; } .qrb { display:none; } }
-.bk.sauv { display:block; max-width:640px; margin:18px auto 0; }
-.sauv button, .sauv label.btn { display:inline-block; margin:4px 6px 0 0; }
+
+/* accueil */
+header .logo { width:36px; height:36px; border-radius:9px; }
+.grand.hidden { display:none !important; }
+header h1 { font-size:20px; letter-spacing:.3px; }
+body.accueil header .vbtn { display:none; }
+#drop { border:none; background:none; padding:10px 0; max-width:760px; margin:0 auto; text-align:left; color:#222; }
+#drop.over { background:#e6ecfa; outline:3px dashed #9aa8cf; outline-offset:6px; border-radius:12px; }
+.acc { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; }
+.btn.grand, button.grand { display:flex; flex-direction:column; align-items:flex-start; gap:4px; background:var(--bleu); color:#fff; padding:16px 18px; border-radius:10px; font-size:17px; text-align:left; box-shadow:0 2px 6px rgba(31,63,166,.25); }
+.btn.grand small, button.grand small { font-weight:normal; font-size:13px; opacity:.85; }
+label.btn.grand + label.btn.grand { background:#fff; color:var(--bleu); box-shadow:inset 0 0 0 2px var(--bleu); }
+.glisse { color:var(--gris); font-size:13px; text-align:center; margin:10px 0 0; }
+.memo { margin-top:24px; }
+.memo h2 { font-size:16px; color:var(--gris); text-transform:uppercase; letter-spacing:.6px; margin:0 0 10px; }
+.memo .vide { color:var(--gris); text-align:center; padding:20px 0; }
+.memo .wg { display:flex; align-items:center; gap:14px; background:#fff; border-radius:10px; padding:12px 14px; margin-bottom:10px; cursor:pointer; box-shadow:0 1px 3px rgba(0,0,0,.08); border:none; justify-content:flex-start; }
+.memo .wg:hover { box-shadow:0 2px 8px rgba(31,63,166,.25); }
+.memo .wg > img, .memo .wgi { width:52px; height:52px; border-radius:8px; object-fit:cover; flex:none; }
+.memo .wgi img { width:52px; height:52px; border-radius:8px; opacity:.9; }
+.memo .wgt { flex:1; display:flex; flex-direction:column; gap:3px; min-width:0; }
+.memo .wgt b { font-size:16px; color:var(--bleu); }
+.memo .wgt small { color:var(--gris); font-size:13px; }
+.memo .wg button.del { background:none; color:#999; font-weight:normal; font-size:12px; padding:6px; }
+.memo .wg button.del:hover { color:var(--rouge); }
+details.sauv { margin-top:26px; background:#fff; border-radius:10px; padding:12px 16px; color:#222; }
+details.sauv summary { cursor:pointer; font-weight:bold; color:var(--bleu); }
+details.sauv p { font-size:13px; color:var(--gris); margin:8px 0 10px; }
+details.sauv button, details.sauv label.btn { background:var(--clair); color:var(--bleu); margin:0 6px 4px 0; display:inline-block; }
+#cMsg.hidden { display:none; }
+@media (hover:none) { .glisse { display:none; } }
+
+/* bannière scan NFC actif */
+#nfcBan { position:fixed; left:0; right:0; bottom:0; z-index:2500; display:flex; align-items:center; gap:12px; background:#1e8449; color:#fff; padding:12px 16px; padding-bottom:max(12px, env(safe-area-inset-bottom)); font-size:16px; font-weight:bold; box-shadow:0 -2px 8px rgba(0,0,0,.25); }
+#nfcBan.hidden { display:none; }
+#nfcBan #nfcBanTxt { flex:1; }
+#nfcBan button { background:#fff; color:#1e8449; min-height:44px; padding:8px 16px; font-size:15px; }
+#nfcBan .pulse { width:14px; height:14px; border-radius:50%; background:#fff; flex:none; animation:nfcpulse 1.2s infinite; }
+@keyframes nfcpulse { 0% { box-shadow:0 0 0 0 rgba(255,255,255,.8); } 100% { box-shadow:0 0 0 14px rgba(255,255,255,0); } }
+body.nfc-on main { padding-bottom:80px; }
+
+.envoi { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:14px 0; }
+.envoi button { display:flex; flex-direction:column; gap:8px; text-align:left; background:#f4f6fa; color:#222; padding:16px; border-radius:10px; box-shadow:inset 0 0 0 2px var(--clair); font-weight:normal; font-size:14px; }
+.envoi button:hover { box-shadow:inset 0 0 0 2px var(--bleu); }
+.envoi button b { color:var(--bleu); font-size:18px; }
+@media (max-width:700px) { .envoi { grid-template-columns:1fr; } }

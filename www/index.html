@@ -4,33 +4,35 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Réglages circuits OptiWagon</title>
+<title>OptiWagon</title>
 <link rel="stylesheet" href="lib/leaflet/leaflet.css">
 <link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
 </head>
-<body>
+<body class="accueil">
 <header>
-  <h1>Réglages circuits OptiWagon</h1>
-  <label class="btn" id="lblDir" title="Un dossier ParametersSave_…, ou un dossier qui en contient plusieurs (un par wagon)">Ouvrir un ou plusieurs wagons (dossier)<input id="inDir" type="file" webkitdirectory class="hidden"></label>
-  <label class="btn">Ouvrir des fichiers .ims<input id="inFiles" type="file" accept=".ims" multiple class="hidden"></label>
-  <button id="btnXlsx" disabled>Exporter Excel</button>
-  <button id="btnPdf" disabled>Exporter PDF</button>
-  <button id="btnHome" class="hidden">Wagons</button>
+  <img src="img/logo.svg" class="logo" alt="">
+  <h1>OptiWagon</h1>
+  <button id="btnXlsx" class="vbtn" disabled>Exporter Excel</button>
+  <button id="btnPdf" class="vbtn" disabled>Exporter PDF</button>
+  <button id="btnHome" class="vbtn hidden">Wagons</button>
 </header>
 <main>
-  <div id="drop">Glisse ici un ou plusieurs dossiers ParametersSave_… (un par wagon), ou les fichiers .ims d'un wagon
+  <div id="drop">
+    <div class="acc">
+      <label class="btn grand" id="lblDir" title="Un dossier ParametersSave_…, ou un dossier qui en contient plusieurs (un par wagon)">Ouvrir un wagon<small>dossier ParametersSave_…</small><input id="inDir" type="file" webkitdirectory class="hidden"></label>
+      <label class="btn grand">Ouvrir des fichiers .ims<small>sauvegardes d'un wagon</small><input id="inFiles" type="file" accept=".ims" multiple class="hidden"></label>
+      <button id="btnQrScan" class="grand hidden">Scanner un QR code<small>circuits d'un wagon préparés sur PC</small></button>
+    </div>
+    <p class="glisse">ou glisse ici un ou plusieurs dossiers ParametersSave_…</p>
     <div class="memo" id="memo"></div>
-    <div class="bk">
-      <button id="btnQrScan" class="hidden">Scanner le QR code d'un wagon</button>
-    </div>
-    <div class="bk sauv">
-      <b>Fichier de sauvegarde</b>
-      <p>Un seul fichier avec tous les wagons de cet appareil : réglages, noms des circuits, fils dessinés, photo de la plaque.
-      Il sert à les mettre à l'abri, ou à les passer d'un appareil à l'autre (du PC au téléphone, d'un ancien téléphone au nouveau).
-      Sur l'autre appareil, « Ouvrir un fichier de sauvegarde » ajoute ces wagons, ou remplace ceux qui y sont déjà. Les plots cochés sur l'appareil qui l'ouvre ne bougent pas.</p>
-      <button id="btnBackup">Créer le fichier de sauvegarde</button>
-      <label class="btn">Ouvrir un fichier de sauvegarde<input id="inBackup" type="file" accept=".json,application/json" class="hidden"></label>
-    </div>
+    <details class="sauv">
+      <summary>Fichier de sauvegarde</summary>
+      <p>Un seul fichier avec tous les wagons de cet appareil : réglages, circuits dessinés, photo de la plaque.
+      Il sert à les mettre à l'abri, ou à les passer d'un appareil à l'autre. Sur l'autre appareil, « Ouvrir » ajoute ces wagons ou remplace ceux qui y sont déjà. Les plots cochés sur cet appareil ne bougent pas.</p>
+      <button id="btnBackup">Créer le fichier</button>
+      <label class="btn">Ouvrir un fichier<input id="inBackup" type="file" accept=".json,application/json" class="hidden"></label>
+    </details>
   </div>
   <div id="view" class="hidden">
     <div id="alertes" class="alertes hidden"></div>
@@ -48,7 +50,7 @@
       <span>Comparer avec :
         <select id="selCmp"><option value="">(aucune)</option></select></span>
       <span id="ver"></span>
-      <button id="btnQr" class="small hidden">QR code pour le téléphone</button>
+      <button id="btnQr" class="small hidden">Envoyer au téléphone</button>
     </div>
     <div class="search">
       <div class="row">
@@ -71,10 +73,10 @@
         <span id="cIgn" class="crow"><input id="cQ" placeholder="Coordonnées GPS de la ferme (49.23, 0.01)"><button id="cGo">Aller</button></span>
       </div>
       <div class="crow" id="cOutils">
-        <button id="cEdit">Dessiner le fil</button>
+        <button id="cEdit">Dessiner le circuit</button>
         <button id="cUndo" class="hidden" title="Ctrl+Z">Annuler</button>
-        <button id="cDecal" class="hidden">Remettre la station au début du fil</button>
-        <button id="cEff" class="small del hidden">Effacer le fil</button>
+        <button id="cDecal" class="hidden">Remettre la station au début du circuit</button>
+        <button id="cEff" class="small del hidden">Effacer le circuit</button>
       </div>
       <div id="cMsg"></div>
       <div id="carteMap"></div>
@@ -85,6 +87,7 @@
   </div>
 </main>
 
+<div id="nfcBan" class="hidden"><span class="pulse"></span><span id="nfcBanTxt">Scan NFC actif : pose le téléphone sur un plot</span><button id="nfcBanStop">Arrêter</button></div>
 <div id="qrBox" class="hidden"></div>
 <div id="qrScan" class="hidden"></div>
 <div id="zoom" class="hidden"><img alt="Plaque signalétique"></div>

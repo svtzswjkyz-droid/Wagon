@@ -6,6 +6,7 @@
 // (deflate) puis écrit en base64url. Un wagon avec beaucoup de fils donne plusieurs QR codes.
 
 const QR_TAILLE = 650;          // caractères par QR code : reste lisible imprimé ou à l'écran
+const QR_MAX = 4;               // au-delà, on passe par le fichier
 
 const b64url = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const deB64url = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -51,6 +52,42 @@ function qrImage(texte, px) {
   return cv.toDataURL('image/png');
 }
 
+// ---------- PC : envoyer le wagon au téléphone, au choix QR code ou fichier ----------
+async function choixEnvoi() {
+  const box = document.getElementById('qrBox'), nbQr = Object.keys(qrDonnees(serial).k).length;
+  const nbCodes = (await qrTextes(serial)).length;
+  // trop de circuits pour 4 QR codes : directement le fichier
+  if (nbCodes > QR_MAX) {
+    alert(`Ce wagon a trop de circuits dessinés pour passer par QR code (il en faudrait ${nbCodes}). Je crée le fichier du wagon : envoie-le sur le téléphone par mail ou WhatsApp et ouvre-le dans l'appli.`);
+    fichierWagon(serial);
+    return;
+  }
+  box.innerHTML = `<div class="qrin"><h2>Envoyer le wagon ${esc(serial)} au téléphone</h2>
+    <div class="envoi">
+      <button id="evQr"><b>QR code${nbCodes > 1 ? ` (${nbCodes} codes)` : ''}</b><span>À scanner avec l'appli. Contient la ferme, le nom des circuits et les circuits dessinés. Rien à envoyer, peut s'imprimer et se coller sur le wagon.</span></button>
+      <button id="evFic"><b>Fichier</b><span>Un fichier à t'envoyer par mail ou WhatsApp, à ouvrir dans l'appli (« Fichier de sauvegarde », « Ouvrir un fichier »). Contient tout le wagon : réglages, circuits dessinés, photo de la plaque.</span></button>
+    </div>
+    <div class="qrb"><button id="qrClose">Fermer</button></div></div>`;
+  box.classList.remove('hidden');
+  document.getElementById('qrClose').onclick = () => box.classList.add('hidden');
+  document.getElementById('evQr').onclick = () => {
+    if (!nbQr && !confirm('Aucun circuit n\'est encore dessiné sur la photo aérienne : le QR code ne donnera que la ferme et le nom des circuits. Continuer ?')) return;
+    montrerQr();
+  };
+  document.getElementById('evFic').onclick = () => { box.classList.add('hidden'); fichierWagon(serial); };
+}
+// Fichier de sauvegarde d'un seul wagon, au même format que la sauvegarde complète
+async function fichierWagon(id) {
+  const m = memLoad(), w = m[id];
+  if (!w) return;
+  const plans = {}, tous = plansAll();
+  for (const p in (w.meta && w.meta.plans) || {}) if (tous[p]) plans[p] = tous[p];
+  const data = { app: 'optiwagon', v: 2, date: Date.now(), wagons: { [id]: w }, coches: {}, plans };
+  const fe = ((w.meta && w.meta.ferme) || '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim();
+  const d = new Date().toISOString().slice(0, 10);
+  await enregistrer(`Wagon ${fe ? fe + ' ' : ''}${id} ${d}.json`, new Blob([JSON.stringify(data)], { type: 'application/json' }));
+}
+
 // ---------- PC : fenêtre avec le ou les QR codes du wagon ----------
 async function montrerQr() {
   const tx = await qrTextes(serial), mt = meta();
@@ -58,10 +95,10 @@ async function montrerQr() {
   const box = document.getElementById('qrBox');
   box.innerHTML = `<div class="qrin"><h2>QR code du wagon ${esc(serial)}${mt.ferme ? ' - ' + esc(mt.ferme) : ''}</h2>
     <p>Dans l'appli du téléphone, page d'accueil, touche « Scanner le QR code d'un wagon »${tx.length > 1 ? ` et scanne les ${tx.length} codes, dans n'importe quel ordre` : ''}.
-    Le téléphone récupère la ferme, le nom des circuits et ${nbFils ? `les fils de ${nbFils} circuit${nbFils > 1 ? 's' : ''}` : 'aucun fil (aucun fil dessiné sur la photo aérienne)'}.
+    Le téléphone récupère la ferme, le nom des circuits et ${nbFils ? `le tracé de ${nbFils} circuit${nbFils > 1 ? 's' : ''}` : 'aucun tracé (aucun circuit dessiné sur la photo aérienne)'}.
     Les réglages viennent ensuite de la sauvegarde .ims du wagon.</p>
     <div class="qrs">${tx.map((t, i) => `<figure><img src="${qrImage(t, 600)}" alt="QR code ${i + 1}">${tx.length > 1 ? `<figcaption>${i + 1} / ${tx.length}</figcaption>` : ''}</figure>`).join('')}</div>
-    <p class="qrd">Fils du ${new Date(qrDonnees(serial).t * 60000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}. Si tu modifies un fil, refais le QR code.</p>
+    <p class="qrd">Circuits dessinés le ${new Date(qrDonnees(serial).t * 60000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}. Si tu modifies un circuit, refais le QR code.</p>
     <div class="qrb"><button id="qrPrint">Imprimer</button><button id="qrClose">Fermer</button></div></div>`;
   box.classList.remove('hidden');
   document.getElementById('qrClose').onclick = () => box.classList.add('hidden');
@@ -142,7 +179,7 @@ function appliquerQr(d) {
   let w = m[d.s];
   const quand = x => new Date(x).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
   if (w && w.meta && w.meta.carteMaj && w.meta.carteMaj > t + 60000
-    && !confirm(`Ce téléphone a des fils plus récents pour le wagon ${d.s} (${quand(w.meta.carteMaj)}) que ce QR code (${quand(t)}). Les remplacer quand même ?`)) return;
+    && !confirm(`Ce téléphone a des circuits plus récents pour le wagon ${d.s} (${quand(w.meta.carteMaj)}) que ce QR code (${quand(t)}). Les remplacer quand même ?`)) return;
   if (!w) w = m[d.s] = { meta: {}, at: Date.now(), saves: [] };
   const mt = w.meta = w.meta || {};
   if (d.f) mt.ferme = d.f;
@@ -166,6 +203,6 @@ function appliquerQr(d) {
   memSave(m);
   renderMemo();
   const nb = Object.keys(d.k).length;
-  alert(`Wagon ${d.s}${d.f ? ' (' + d.f + ')' : ''} : ${nb} fil${nb > 1 ? 's' : ''} de circuit récupéré${nb > 1 ? 's' : ''}.`
+  alert(`Wagon ${d.s}${d.f ? ' (' + d.f + ')' : ''} : ${nb} circuit${nb > 1 ? 's' : ''} récupéré${nb > 1 ? 's' : ''}.`
     + (w.saves.length ? ' Touche « Ouvrir » sur ce wagon pour voir la carte.' : ' Ouvre maintenant la sauvegarde .ims de ce wagon pour voir les réglages et les plots sur la carte.'));
 }
