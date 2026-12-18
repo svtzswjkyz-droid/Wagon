@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#1F3FA6"/><g transform="translate(0.0,0.0) scale(1.0)">
+  <!-- fil du circuit : boucle avec un demi-tour serré -->
+  <path d="M150 300 C150 200 175 150 256 150 C340 150 368 175 368 230 C368 268 340 280 312 280 C292 280 284 296 300 312 C316 330 368 320 368 362 C368 400 330 380 256 380 C180 380 150 370 150 300 Z"
+        fill="none" stroke="#fff" stroke-width="26" stroke-linejoin="round" stroke-linecap="round"/>
+  <!-- sens de marche -->
+  <path d="M232 124 L282 150 L232 176 Z" fill="#fff"/>
+  <!-- plots -->
+  <circle cx="352" cy="190" r="19" fill="#1F3FA6" stroke="#fff" stroke-width="9"/>
+  <circle cx="356" cy="370" r="19" fill="#1F3FA6" stroke="#fff" stroke-width="9"/>
+  <rect x="198" y="359" width="42" height="42" rx="7" fill="#1F3FA6" stroke="#FFD400" stroke-width="10"/>
+  <!-- station -->
+  <circle cx="150" cy="282" r="30" fill="#FFD400"/>
+  <circle cx="150" cy="282" r="13" fill="#1F3FA6"/>
+</g></svg>

@@ -381,17 +381,13 @@ function majMessage(s, g) {
   const tot = longueurEnregistree(plots), plan = estPlan(carteFond);
   const m = v => v.toFixed(1).replace('.', ',') + ' m';
   let msg = '';
-  if (g && g.C.L > 0 && !plan) {
-    const e = g.C.L - tot;
-    msg = `Fil dessiné : ${m(g.C.L)} · circuit enregistré (retour à la station compris) : ${m(tot)}`
-      + (Math.abs(e) < 0.05 ? '.' : ` · fil ${e > 0 ? 'trop long' : 'trop court'} de ${m(Math.abs(e))}.`);
-  }
   if (edition) msg = (g && g.fil.length ? '' : 'Pars de la station : ')
-    + 'clic = point du fil dans le sens du wagon, Maj+clic = angle vif, clic sur le fil = point inséré, clic droit sur un point = supprimé. Le fil se referme tout seul sur la station. Glisse un plot pour recaler tout le circuit. Ctrl+Z annule. ' + msg;
+    + 'clic = point du fil dans le sens du wagon · Maj+clic = angle vif · clic sur le fil = point ajouté · clic droit sur un point = supprimé · plot tiré à la souris = circuit recalé · Ctrl+Z annule.';
   else if (!g || g.fil.length < 2) msg = peutEditer
     ? (plan ? 'Touche « Dessiner le fil » pour dessiner le parcours du wagon sur le plan.' : 'Colle les coordonnées GPS de la ferme, zoome sur la station puis « Dessiner le fil ».')
     : 'Le fil de ce circuit n\'est pas encore dessiné. Il se dessine sur ordinateur, dans la version web.';
   $('cMsg').textContent = msg.trim();
+  $('cMsg').classList.toggle('hidden', !msg.trim());
 }
 
 // Cadrage au premier affichage d'un circuit

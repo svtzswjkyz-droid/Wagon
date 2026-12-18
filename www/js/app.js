@@ -88,6 +88,7 @@ function openWagon() {
   document.getElementById('mConc').value = meta().conc || '';
   showPlaque();
   document.getElementById('btnHome').classList.remove('hidden');
+  document.body.classList.remove('accueil');
   const vs = saves[0].version || '?', vok = VERSIONS_VERIFIEES.includes(vs);
   document.getElementById('ver').innerHTML = `Logiciel <b class="${vok ? '' : 'vko'}">${esc(vs)}</b>${vok ? '' : ' (non vérifié)'}`;
   const opts = saves.map((s, i) => `<option value="${i}">${fmtDate(s.date)} (${s.name})</option>`).join('');
@@ -197,13 +198,17 @@ document.getElementById('zoom').onclick = () => document.getElementById('zoom').
 function renderMemo() {
   const m = memLoad(), ids = Object.keys(m).sort((a, b) => m[b].at - m[a].at);
   const box = document.getElementById('memo');
-  box.innerHTML = ids.length ? '<b>Wagons mémorisés</b>' + ids.map(id => {
+  box.innerHTML = ids.length ? '<h2>Mes wagons</h2>' + ids.map(id => {
     const s0 = (m[id].saves || [])[0];
     const d = s0 && s0.date ? new Date(s0.date).toLocaleDateString('fr-FR') : '?';
     const mt = m[id].meta || {};
-    const who = [mt.ferme, mt.conc].filter(Boolean).map(esc).join(' · ');
-    return `<div><span>${mt.plaque ? `<img src="${mt.plaque}" alt="" style="height:28px;border-radius:3px;vertical-align:middle;margin-right:6px">` : ''}<b>${who || esc(id)}</b>${who ? ' · ' + esc(id) : ''} · ${s0 ? 'sauvegarde du ' + d : 'fils récupérés, sauvegarde .ims à ouvrir'}</span><span><button data-open="${esc(id)}">Ouvrir</button> <button class="del" data-del="${esc(id)}">Retirer</button></span></div>`;
-  }).join('') : '';
+    const nb = s0 ? Object.keys(s0.circuits || {}).length : Object.keys(mt.carte || {}).length;
+    return `<div class="wg" data-open="${esc(id)}">
+      ${mt.plaque ? `<img src="${mt.plaque}" alt="">` : '<span class="wgi"><img src="img/logo.svg" alt=""></span>'}
+      <span class="wgt"><b>${esc(mt.ferme || 'Wagon ' + id)}</b>
+      <small>${mt.ferme ? esc(id) + ' · ' : ''}${mt.conc ? esc(mt.conc) + ' · ' : ''}${s0 ? 'sauvegarde du ' + d + ' · ' + nb + ' circuit' + (nb > 1 ? 's' : '') : 'sauvegarde .ims à ouvrir'}</small></span>
+      <button class="del" data-del="${esc(id)}" title="Retirer ce wagon de l'appareil">Retirer</button></div>`;
+  }).join('') : '<p class="vide">Aucun wagon sur cet appareil pour l\'instant.</p>';
   box.querySelectorAll('[data-open]').forEach(b => b.onclick = e => {
     e.stopPropagation();
     const w = memLoad()[b.dataset.open];
@@ -215,6 +220,7 @@ function renderMemo() {
   });
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = e => {
     e.stopPropagation();
+    if (!confirm('Retirer ce wagon de l\'appareil ? (sa carte et ses coches aussi)')) return;
     const mm = memLoad(); delete mm[b.dataset.del]; memSave(mm); renderMemo();
   });
 }
@@ -671,6 +677,7 @@ if (natif && Capacitor.Plugins.App) Capacitor.Plugins.App.addListener('backButto
   else Capacitor.Plugins.App.exitApp();
 });
 document.getElementById('btnHome').onclick = () => {
+  document.body.classList.add('accueil');
   document.getElementById('view').classList.add('hidden');
   document.getElementById('drop').classList.remove('hidden');
   document.getElementById('btnXlsx').disabled = true;
