@@ -84,7 +84,8 @@ input.meta { font-size:15px; padding:5px 7px; border:1px solid #c5cce0; border-r
 #cQ { font-size:15px; padding:9px; border:1px solid #c5cce0; border-radius:6px; width:200px; }
 #cMsg { font-size:14px; color:#7a4f00; min-height:1.2em; margin-bottom:6px; }
 #carteMap { height:65vh; min-height:320px; border-radius:6px; border:1px solid #c5cce0; background:#ddd; }
-#carteMap.trace { touch-action:none; cursor:crosshair; }
+#carteMap.edition { cursor:crosshair; }
+#carteMap.edition .leaflet-interactive.fil-edit { cursor:copy; }
 #cLeg { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:8px; font-size:13px; }
 #cLeg span { cursor:pointer; padding:4px 0; } #cLeg span.on { font-weight:bold; }
 #cLeg i { display:inline-block; width:14px; height:14px; border-radius:50%; margin-right:5px; vertical-align:-2px; }
@@ -144,3 +145,45 @@ input.meta { font-size:15px; padding:5px 7px; border:1px solid #c5cce0; border-r
 .lotNote { color:#555; font-size:14px; margin:8px 0; }
 .lotc { font-size:13px; white-space:nowrap; color:#1f3fa6; }
 .lots { max-width:600px; }
+
+/* fil des circuits, édition sur PC */
+.pf { width:12px; height:12px; border-radius:50%; background:#fff; border:2px solid #222; box-sizing:border-box; cursor:move; }
+.pf.vif { border-radius:0; background:#ffeb3b; }
+.pf.prem { background:#222; border-color:#fff; width:14px; height:14px; }
+.fl { width:16px; height:16px; background:var(--c); clip-path:polygon(10% 12%, 95% 50%, 10% 88%, 32% 50%); }
+.plz { display:flex; align-items:center; justify-content:center; cursor:pointer; }
+.plz .pl { width:13px !important; height:13px !important; border-width:1.5px !important; font-size:0 !important; box-sizing:border-box; flex:none; }
+.plz .pl.autre { width:8px !important; height:8px !important; border-width:1px !important; }
+.plz .pl.lot { border-radius:2px; border:2px solid #ffd400 !important; width:14px !important; height:14px !important; }
+.plz .pl.sta { width:14px !important; height:14px !important; box-shadow:0 0 0 2px #fff, 0 0 0 4px var(--c); }
+.plz .pl.next { width:16px !important; height:16px !important; }
+.plz .pl.ok::after { display:none; }
+.plz:hover .pl { transform:scale(1.4); }
+#cLeg .lg-lot { cursor:default; } #cLeg .lg-lot i { border-radius:3px; background:#888; border:3px solid #ffd400; box-sizing:border-box; }
+
+.plz .pl.charg { border:3px solid #111 !important; width:15px !important; height:15px !important; }
+#cLeg .lg-charg { cursor:default; } #cLeg .lg-charg i { background:#888; border:3px solid #111; box-sizing:border-box; }
+td .charg { font-size:11px; color:#1f3fa6; font-weight:bold; }
+
+
+/* QR code du wagon */
+#qrBox { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:3000; display:flex; align-items:flex-start; justify-content:center; overflow:auto; padding:20px; }
+#qrBox.hidden, #qrScan.hidden { display:none; }
+.qrin { background:#fff; border-radius:8px; padding:20px 24px; max-width:900px; }
+.qrin h2 { margin:0 0 8px; color:var(--bleu); font-size:20px; }
+.qrs { display:flex; flex-wrap:wrap; gap:20px; justify-content:center; margin:14px 0; }
+.qrs figure { margin:0; text-align:center; } .qrs img { width:300px; height:300px; image-rendering:pixelated; }
+.qrs figcaption { font-weight:bold; font-size:18px; }
+.qrd { color:var(--gris); font-size:13px; } .qrb { display:flex; gap:10px; justify-content:flex-end; }
+.qrb button { background:var(--bleu); color:#fff; }
+#qrScan { position:fixed; inset:0; background:#000; z-index:3000; }
+#qrScan video { width:100%; height:100%; object-fit:cover; }
+.qrcadre { position:absolute; left:50%; top:45%; width:70vmin; height:70vmin; transform:translate(-50%,-50%); border:4px solid #fff; border-radius:12px; box-shadow:0 0 0 2000px rgba(0,0,0,.35); }
+.qrbas { position:absolute; left:0; right:0; bottom:0; padding:16px; background:rgba(0,0,0,.7); color:#fff; font-size:18px; text-align:center; }
+.qrbas button { margin-top:10px; min-height:50px; width:100%; font-size:17px; }
+.sauv p { font-size:13px; color:var(--gris); margin:4px 0 8px; font-weight:normal; text-align:left; }
+.sauv { text-align:left; }
+#btnQrScan { min-height:50px; font-size:16px; background:var(--bleu); color:#fff; }
+@media print { body > *:not(#qrBox) { display:none !important; } #qrBox { position:static; background:none; padding:0; } .qrb { display:none; } }
+.bk.sauv { display:block; max-width:640px; margin:18px auto 0; }
+.sauv button, .sauv label.btn { display:inline-block; margin:4px 6px 0 0; }

@@ -99,6 +99,7 @@ function openWagon() {
   document.getElementById('drop').classList.add('hidden');
   document.getElementById('view').classList.remove('hidden');
   document.getElementById('btnXlsx').disabled = false;
+  document.getElementById('btnPdf').disabled = false;
   current = +Object.keys(saves[0].circuits)[0] || 1;
   hl = null;
   carteReset();
@@ -197,15 +198,16 @@ function renderMemo() {
   const m = memLoad(), ids = Object.keys(m).sort((a, b) => m[b].at - m[a].at);
   const box = document.getElementById('memo');
   box.innerHTML = ids.length ? '<b>Wagons mémorisés</b>' + ids.map(id => {
-    const s0 = m[id].saves[0];
+    const s0 = (m[id].saves || [])[0];
     const d = s0 && s0.date ? new Date(s0.date).toLocaleDateString('fr-FR') : '?';
     const mt = m[id].meta || {};
     const who = [mt.ferme, mt.conc].filter(Boolean).map(esc).join(' · ');
-    return `<div><span>${mt.plaque ? `<img src="${mt.plaque}" alt="" style="height:28px;border-radius:3px;vertical-align:middle;margin-right:6px">` : ''}<b>${who || esc(id)}</b>${who ? ' · ' + esc(id) : ''} · sauvegarde du ${d}</span><span><button data-open="${esc(id)}">Ouvrir</button> <button class="del" data-del="${esc(id)}">Retirer</button></span></div>`;
+    return `<div><span>${mt.plaque ? `<img src="${mt.plaque}" alt="" style="height:28px;border-radius:3px;vertical-align:middle;margin-right:6px">` : ''}<b>${who || esc(id)}</b>${who ? ' · ' + esc(id) : ''} · ${s0 ? 'sauvegarde du ' + d : 'fils récupérés, sauvegarde .ims à ouvrir'}</span><span><button data-open="${esc(id)}">Ouvrir</button> <button class="del" data-del="${esc(id)}">Retirer</button></span></div>`;
   }).join('') : '';
   box.querySelectorAll('[data-open]').forEach(b => b.onclick = e => {
     e.stopPropagation();
     const w = memLoad()[b.dataset.open];
+    if (!(w.saves || []).length) { alert('Ouvre d\'abord la sauvegarde .ims de ce wagon (dossier ParametersSave_' + b.dataset.open + ').'); return; }
     saves = w.saves.map(s => ({ ...s, date: s.date ? new Date(s.date) : null }));
     serial = b.dataset.open;
     remember(serial, saves);
@@ -245,11 +247,12 @@ document.getElementById('inBackup').onchange = async e => {
   if (!data || data.app !== 'optiwagon' || !data.wagons) { alert("Ce fichier n'est pas une sauvegarde de wagons."); return; }
   const m = memLoad(), ids = Object.keys(data.wagons);
   const dup = ids.filter(id => m[id]);
-  if (dup.length && !confirm(`${dup.length} wagon(s) déjà présent(s) (${dup.join(', ')}) seront remplacés par la version du fichier. Continuer ?`)) return;
+  if (dup.length && !confirm(`Ce fichier contient ${ids.length} wagon(s). ${dup.length} sont déjà sur cet appareil (${dup.join(', ')}) : ils seront remplacés par la version du fichier (réglages, noms, fils). Les plots cochés ici ne bougent pas. Continuer ?`)) return;
   ids.forEach(id => { m[id] = data.wagons[id]; });
   memSave(m);
   const c = doneAll();
-  for (const id in (data.coches || {})) if (ids.includes(id)) c[id] = data.coches[id];
+  // coches du fichier seulement pour les wagons qui n'en ont pas encore ici
+  for (const id in (data.coches || {})) if (ids.includes(id) && !c[id]) c[id] = data.coches[id];
   doneSave(c);
   for (const id in (data.plans || {})) planSave(id, data.plans[id]);
   let nt = 0;
@@ -318,11 +321,12 @@ function render() {
     h += `<tr data-i="${i}"${cl ? ` class="${cl}"` : ''}><td>${i}</td><td class="lotc">${lotCase(s, current, i)}</td>`;
     for (const [k] of cols) {
       let cls = w[k] ? 'warn' : '', val = p[k] === '' ? '' : p[k];
+      const charg = k === 'type' && i > 0 && i === chargementDe(plots);
       if (old) {
         if (!o) cls = 'chg';
         else if (String(o[k]) !== String(p[k])) { cls = 'chg'; val = `<span class="old">${o[k] === '' ? '0' : o[k]}</span>${val === '' ? '0' : val}`; }
       }
-      h += `<td class="${cls}">${val}</td>`;
+      h += `<td class="${cls}">${val}${charg ? '<div class="charg">chargement cuisine</div>' : ''}</td>`;
     }
     h += `<td class="rem">${Object.values(w).join(' · ')}${old && !o ? 'Plot ajouté' : ''}</td></tr>`;
   }
@@ -474,7 +478,7 @@ function exportXlsx() {
       ['Nom du circuit : ' + cName(n), '', 'Date : ' + (s.date ? s.date.toLocaleDateString('fr-FR') : ''), '', 'Opérateur :', '', 'Wagon : ' + serial],
       ['Ferme : ' + (meta().ferme || ''), '', 'Concession : ' + (meta().conc || '')],
       hdr,
-      ...plots.map((p, i) => [i, lotCase(s, n, i).replace(/<br>/g, ' / ').replace(/<\/?b>/g, ''), p.type, p.vitesse, p.attente, p.cote, p.profil, p.lame, p.tel, Object.values(checks(p, plots, i)).join(' · ')])
+      ...plots.map((p, i) => [i, lotCase(s, n, i).replace(/<br>/g, ' / ').replace(/<\/?b>/g, ''), typeAffiche(p, plots, i), p.vitesse, p.attente, p.cote, p.profil, p.lame, p.tel, Object.values(checks(p, plots, i)).join(' · ')])
     ];
     const ws = XLSX.utils.aoa_to_sheet(rows);
     ws['!merges'] = [{ s:{ r:0, c:0 }, e:{ r:0, c:9 } }];
@@ -559,7 +563,7 @@ function renderGuide() {
   if (nx < 0) top = `<div class="next">Circuit ${current} terminé : ${pl.length} / ${pl.length} plots ✓</div>`;
   else {
     const p = pl[nx];
-    top = `<div>${esc(cLabel(current))} · ${d} / ${pl.length} vérifiés</div><div class="next">Prochain : plot ${nx} · ${esc(p.type)}</div>
+    top = `<div>${esc(cLabel(current))} · ${d} / ${pl.length} vérifiés</div><div class="next">Prochain : plot ${nx} · ${esc(typeAffiche(p, pl, nx))}</div>
       <div>${p.vitesse}${p.attente ? ' · ' + p.attente + ' s' : ''} · profil ${p.profil} · lame ${p.lame} · badge ${p.tel}</div>`;
     const ld = lotsDebut(saves[+document.getElementById('selMain').value], current, nx);
     if (ld.length) top += `<div class="next">Début du lot ${ld.join(' et ')}</div>`;
@@ -670,6 +674,7 @@ document.getElementById('btnHome').onclick = () => {
   document.getElementById('view').classList.add('hidden');
   document.getElementById('drop').classList.remove('hidden');
   document.getElementById('btnXlsx').disabled = true;
+  document.getElementById('btnPdf').disabled = true;
   renderMemo();
 };
 document.getElementById('nfc').oninput = findBadge;
