@@ -198,15 +198,16 @@ function renderMemo() {
   const m = memLoad(), ids = Object.keys(m).sort((a, b) => m[b].at - m[a].at);
   const box = document.getElementById('memo');
   box.innerHTML = ids.length ? '<b>Wagons mémorisés</b>' + ids.map(id => {
-    const s0 = m[id].saves[0];
+    const s0 = (m[id].saves || [])[0];
     const d = s0 && s0.date ? new Date(s0.date).toLocaleDateString('fr-FR') : '?';
     const mt = m[id].meta || {};
     const who = [mt.ferme, mt.conc].filter(Boolean).map(esc).join(' · ');
-    return `<div><span>${mt.plaque ? `<img src="${mt.plaque}" alt="" style="height:28px;border-radius:3px;vertical-align:middle;margin-right:6px">` : ''}<b>${who || esc(id)}</b>${who ? ' · ' + esc(id) : ''} · sauvegarde du ${d}</span><span><button data-open="${esc(id)}">Ouvrir</button> <button class="del" data-del="${esc(id)}">Retirer</button></span></div>`;
+    return `<div><span>${mt.plaque ? `<img src="${mt.plaque}" alt="" style="height:28px;border-radius:3px;vertical-align:middle;margin-right:6px">` : ''}<b>${who || esc(id)}</b>${who ? ' · ' + esc(id) : ''} · ${s0 ? 'sauvegarde du ' + d : 'fils récupérés, sauvegarde .ims à ouvrir'}</span><span><button data-open="${esc(id)}">Ouvrir</button> <button class="del" data-del="${esc(id)}">Retirer</button></span></div>`;
   }).join('') : '';
   box.querySelectorAll('[data-open]').forEach(b => b.onclick = e => {
     e.stopPropagation();
     const w = memLoad()[b.dataset.open];
+    if (!(w.saves || []).length) { alert('Ouvre d\'abord la sauvegarde .ims de ce wagon (dossier ParametersSave_' + b.dataset.open + ').'); return; }
     saves = w.saves.map(s => ({ ...s, date: s.date ? new Date(s.date) : null }));
     serial = b.dataset.open;
     remember(serial, saves);
@@ -246,11 +247,12 @@ document.getElementById('inBackup').onchange = async e => {
   if (!data || data.app !== 'optiwagon' || !data.wagons) { alert("Ce fichier n'est pas une sauvegarde de wagons."); return; }
   const m = memLoad(), ids = Object.keys(data.wagons);
   const dup = ids.filter(id => m[id]);
-  if (dup.length && !confirm(`${dup.length} wagon(s) déjà présent(s) (${dup.join(', ')}) seront remplacés par la version du fichier. Continuer ?`)) return;
+  if (dup.length && !confirm(`Ce fichier contient ${ids.length} wagon(s). ${dup.length} sont déjà sur cet appareil (${dup.join(', ')}) : ils seront remplacés par la version du fichier (réglages, noms, fils). Les plots cochés ici ne bougent pas. Continuer ?`)) return;
   ids.forEach(id => { m[id] = data.wagons[id]; });
   memSave(m);
   const c = doneAll();
-  for (const id in (data.coches || {})) if (ids.includes(id)) c[id] = data.coches[id];
+  // coches du fichier seulement pour les wagons qui n'en ont pas encore ici
+  for (const id in (data.coches || {})) if (ids.includes(id) && !c[id]) c[id] = data.coches[id];
   doneSave(c);
   for (const id in (data.plans || {})) planSave(id, data.plans[id]);
   let nt = 0;

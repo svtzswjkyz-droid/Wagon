@@ -21,8 +21,15 @@
   <div id="drop">Glisse ici un ou plusieurs dossiers ParametersSave_… (un par wagon), ou les fichiers .ims d'un wagon
     <div class="memo" id="memo"></div>
     <div class="bk">
-      <button id="btnBackup">Sauvegarder mes wagons</button>
-      <label class="btn">Restaurer une sauvegarde<input id="inBackup" type="file" accept=".json,application/json" class="hidden"></label>
+      <button id="btnQrScan" class="hidden">Scanner le QR code d'un wagon</button>
+    </div>
+    <div class="bk sauv">
+      <b>Fichier de sauvegarde</b>
+      <p>Un seul fichier avec tous les wagons de cet appareil : réglages, noms des circuits, fils dessinés, photo de la plaque.
+      Il sert à les mettre à l'abri, ou à les passer d'un appareil à l'autre (du PC au téléphone, d'un ancien téléphone au nouveau).
+      Sur l'autre appareil, « Ouvrir un fichier de sauvegarde » ajoute ces wagons, ou remplace ceux qui y sont déjà. Les plots cochés sur l'appareil qui l'ouvre ne bougent pas.</p>
+      <button id="btnBackup">Créer le fichier de sauvegarde</button>
+      <label class="btn">Ouvrir un fichier de sauvegarde<input id="inBackup" type="file" accept=".json,application/json" class="hidden"></label>
     </div>
   </div>
   <div id="view" class="hidden">
@@ -41,6 +48,7 @@
       <span>Comparer avec :
         <select id="selCmp"><option value="">(aucune)</option></select></span>
       <span id="ver"></span>
+      <button id="btnQr" class="small hidden">QR code pour le téléphone</button>
     </div>
     <div class="search">
       <div class="row">
@@ -77,6 +85,8 @@
   </div>
 </main>
 
+<div id="qrBox" class="hidden"></div>
+<div id="qrScan" class="hidden"></div>
 <div id="zoom" class="hidden"><img alt="Plaque signalétique"></div>
 <script src="lib/xlsx.bundle.js"></script>
 <script src="lib/leaflet/leaflet.js"></script>
@@ -87,5 +97,8 @@
 <script src="lib/pdf/jspdf.umd.min.js"></script>
 <script src="lib/pdf/jspdf.plugin.autotable.min.js"></script>
 <script src="js/pdf.js"></script>
+<script src="lib/qr/qrcode.js"></script>
+<script src="lib/qr/jsQR.min.js"></script>
+<script src="js/qr.js"></script>
 </body>
 </html>
