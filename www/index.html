@@ -14,6 +14,7 @@
   <label class="btn" id="lblDir" title="Un dossier ParametersSave_…, ou un dossier qui en contient plusieurs (un par wagon)">Ouvrir un ou plusieurs wagons (dossier)<input id="inDir" type="file" webkitdirectory class="hidden"></label>
   <label class="btn">Ouvrir des fichiers .ims<input id="inFiles" type="file" accept=".ims" multiple class="hidden"></label>
   <button id="btnXlsx" disabled>Exporter Excel</button>
+  <button id="btnPdf" disabled>Exporter PDF</button>
   <button id="btnHome" class="hidden">Wagons</button>
 </header>
 <main>
@@ -61,12 +62,12 @@
         <button id="cPlanDel" class="small del hidden">Retirer ce plan</button>
         <span id="cIgn" class="crow"><input id="cQ" placeholder="Coordonnées GPS (49.23, 0.01)"><button id="cGo">Aller</button><button id="cGps">Ma position</button></span>
       </div>
-      <div class="crow">
-        <button id="cTrace">Dessiner le trajet</button>
-        <button id="cUndo" class="hidden">Annuler le dernier trait</button>
-        <button id="cDep">Déplacer des plots</button>
-        <button id="cAuto" class="hidden">Replacer par la distance</button>
-        <button id="cEff" class="small del hidden">Effacer le trajet</button>
+      <div class="crow" id="cOutils">
+        <button id="cEdit">Dessiner le fil</button>
+        <button id="cBoucle" class="hidden">Fermer la boucle</button>
+        <button id="cUndo" class="hidden" title="Ctrl+Z">Annuler</button>
+        <button id="cDecal" class="hidden">Remettre la station au début du fil</button>
+        <button id="cEff" class="small del hidden">Effacer le fil</button>
       </div>
       <div id="cMsg"></div>
       <div id="carteMap"></div>
@@ -84,5 +85,8 @@
 <script src="js/stockage.js"></script>
 <script src="js/app.js"></script>
 <script src="js/carte.js"></script>
+<script src="lib/pdf/jspdf.umd.min.js"></script>
+<script src="lib/pdf/jspdf.plugin.autotable.min.js"></script>
+<script src="js/pdf.js"></script>
 </body>
 </html>

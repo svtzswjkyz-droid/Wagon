@@ -99,6 +99,7 @@ function openWagon() {
   document.getElementById('drop').classList.add('hidden');
   document.getElementById('view').classList.remove('hidden');
   document.getElementById('btnXlsx').disabled = false;
+  document.getElementById('btnPdf').disabled = false;
   current = +Object.keys(saves[0].circuits)[0] || 1;
   hl = null;
   carteReset();
@@ -670,6 +671,7 @@ document.getElementById('btnHome').onclick = () => {
   document.getElementById('view').classList.add('hidden');
   document.getElementById('drop').classList.remove('hidden');
   document.getElementById('btnXlsx').disabled = true;
+  document.getElementById('btnPdf').disabled = true;
   renderMemo();
 };
 document.getElementById('nfc').oninput = findBadge;

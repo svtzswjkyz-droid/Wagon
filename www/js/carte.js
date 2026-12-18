@@ -1,7 +1,8 @@
-// Carte des circuits : fond photo aérienne IGN (Géoplateforme, sans clé) ou photo d'un plan,
-// trajet du wagon tracé à la main, plots posés selon la distance enregistrée dans la sauvegarde.
-// Tout reste sur l'appareil : trajets et positions dans le wagon mémorisé (meta.carte),
-// photos de plans et tuiles IGN dans IndexedDB.
+// Carte des circuits : fond photo aérienne IGN (Géoplateforme, sans clé) ou photo d'un plan.
+// Chaque circuit a son fil enterré, dessiné clic par clic sur PC (points lissés en courbe,
+// Maj+clic pour un angle vif). Les plots se posent seuls le long du fil, à la distance
+// enregistrée dans la sauvegarde. Sur le téléphone, la carte est en lecture seule.
+// Tout reste sur l'appareil : fils dans le wagon mémorisé (meta.carte), photos et tuiles dans IndexedDB.
 
 // Distance enregistrée dans un plot (champ dist de ims.js) = distance jusqu'au plot suivant, en cm
 // (vérifié sur le terrain le 17/12/2026).
@@ -13,60 +14,151 @@ const IGN_ZMAX = 19;            // au-delà, l'IGN ne fournit plus d'image : on 
 const COUL = ['#1F3FA6', '#c0392b', '#1e8449', '#8e44ad', '#d68910', '#16a085', '#d35400', '#2c3e50', '#e84393'];
 const coul = n => COUL[(n - 1) % COUL.length];
 
-let vue = 'table';              // 'table' ou 'carte'
+// Le fil ne se modifie que sur un ordinateur (souris), jamais dans l'appli Android ni au doigt
+const peutEditer = !(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform())
+  && window.matchMedia && matchMedia('(pointer: fine)').matches && matchMedia('(hover: hover)').matches;
+
+let vue = 'table';              // 'table', 'carte' ou 'lots'
 let carte = null, carteFond = null, calque = null, fondCalque = null;
-let mode = null;                // null, 'trace' (ajout de points au trajet) ou 'deplace' (plots déplaçables)
+let edition = false;            // PC : modification du fil du circuit affiché
 let dejaCadre = '', dernierSuivant = null, popupOuvert = null;
 let marqueurs = {};            // 'circuit/plot' -> marqueur, pour passer d'un plot au voisin
 let gps = null, gpsCalque = null, gpsVu = false;
+let annul = [];                 // pile d'annulation : { n, avant } (copie des données du circuit)
 
 const $ = id => document.getElementById(id);
 
 // ---------- données de carte du wagon ----------
+// carte[n] = { fond, fil:[[lat,lng] ou [lat,lng,1] si angle vif], boucle:bool, decal:m }
+// decal = position de la station (plot 0) le long du fil, en mètres depuis le premier point.
 function cData() { return meta().carte || {}; }
 function cCircuit(n) { return cData()[n] || {}; }
 function setCircuit(n, fn) {
   setMeta(x => { x.carte = x.carte || {}; x.carte[n] = x.carte[n] || {}; fn(x.carte[n]); });
 }
-// Chaque circuit a son fond, la photo aérienne IGN par défaut
 function fondDe(n) { const c = cCircuit(n); return c.fond || 'ign'; }
-const estPlan = f => f.startsWith('plan:');
+const estPlan = f => (f || '').startsWith('plan:');
 const planInfos = () => meta().plans || {};
+// Fil du circuit. Un ancien trajet tracé au doigt est repris tel quel, en angles vifs.
+function filDe(n) {
+  const c = cCircuit(n);
+  if (c.fil) return c.fil;
+  if (c.trajet && c.trajet.length) return c.trajet.map(ll => [ll[0], ll[1], 1]);
+  return [];
+}
+// Modification du fil avec mémoire pour Ctrl+Z
+function modifier(n, fn) {
+  const avant = JSON.stringify(cCircuit(n));
+  annul.push({ n, avant });
+  if (annul.length > 200) annul.shift();
+  setCircuit(n, c => {
+    if (!c.fil) { c.fil = filDe(n); }
+    delete c.trajet; delete c.pos;      // anciennes données du tracé au doigt
+    c.fond = c.fond || carteFond;
+    fn(c);
+  });
+}
+function annuler() {
+  const a = annul.pop();
+  if (!a) return;
+  setCircuit(a.n, c => { for (const k of Object.keys(c)) delete c[k]; Object.assign(c, JSON.parse(a.avant)); });
+  current = a.n;
+  render();
+}
 
-// ---------- placement des plots le long du trajet ----------
-function mesure(a, b) {
-  if (estPlan(carteFond)) return Math.hypot(a[0] - b[0], a[1] - b[1]);
-  return L.latLng(a).distanceTo(L.latLng(b));
+// ---------- géométrie ----------
+// Repère local en mètres (x vers l'est, y vers le nord) autour d'un point de la ferme.
+// Sur un plan importé, l'unité est le pixel de l'image.
+function repere(fond, ref) {
+  if (estPlan(fond)) return { xy: ll => [ll[1], ll[0]], ll: p => [p[1], p[0]] };
+  const f = ref[0] * Math.PI / 180;
+  const my = 111132.954 - 559.822 * Math.cos(2 * f) + 1.175 * Math.cos(4 * f);
+  const mx = 111412.84 * Math.cos(f) - 93.5 * Math.cos(3 * f);
+  return { xy: ll => [(ll[1] - ref[1]) * mx, (ll[0] - ref[0]) * my], ll: p => [ref[0] + p[1] / my, ref[1] + p[0] / mx] };
 }
-function longueur(tr) { let s = 0; for (let k = 1; k < tr.length; k++) s += mesure(tr[k - 1], tr[k]); return s; }
-function pointA(tr, d) {
-  if (!tr.length) return null;
-  if (d <= 0) return tr[0];
-  for (let k = 1; k < tr.length; k++) {
-    const l = mesure(tr[k - 1], tr[k]);
-    if (d <= l) { const t = l ? d / l : 0; return [tr[k - 1][0] + t * (tr[k][0] - tr[k - 1][0]), tr[k - 1][1] + t * (tr[k][1] - tr[k - 1][1])]; }
-    d -= l;
+const dist2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+// Courbe lissée passant par les points du fil (Catmull-Rom centripète : pas de boucle parasite
+// dans les virages serrés). Un point en angle vif coupe le lissage : le fil y repart en ligne droite.
+// Renvoie la courbe échantillonnée tous les 20 cm environ, avec la longueur cumulée.
+function courbe(P, vif, boucle) {
+  const m = P.length, pts = [], seg = [], s = [];
+  if (!m) return { pts, seg, s, L: 0 };
+  if (m === 1) return { pts: [P[0]], seg: [0], s: [0], L: 0 };
+  const ferme = boucle && m >= 3, nseg = ferme ? m : m - 1;
+  const at = i => P[(i + m) % m];
+  for (let i = 0; i < nseg; i++) {
+    const p1 = at(i), p2 = at(i + 1);
+    const avant = ferme || i > 0, apres = ferme || i + 2 < m;
+    const p0 = avant && !vif[i] ? at(i - 1) : [2 * p1[0] - p2[0], 2 * p1[1] - p2[1]];
+    const p3 = apres && !vif[(i + 1) % m] ? at(i + 2) : [2 * p2[0] - p1[0], 2 * p2[1] - p1[1]];
+    const d = (a, b) => Math.max(Math.sqrt(dist2(a, b)), 1e-4);
+    const t0 = 0, t1 = t0 + d(p0, p1), t2 = t1 + d(p1, p2), t3 = t2 + d(p2, p3);
+    const nb = Math.min(400, Math.max(2, Math.ceil(dist2(p1, p2) / 0.2)));
+    for (let k = i === 0 ? 0 : 1; k <= nb; k++) {
+      const t = t1 + (t2 - t1) * k / nb;
+      const L = (a, b, ta, tb) => [(tb - t) / (tb - ta) * a[0] + (t - ta) / (tb - ta) * b[0], (tb - t) / (tb - ta) * a[1] + (t - ta) / (tb - ta) * b[1]];
+      const A1 = L(p0, p1, t0, t1), A2 = L(p1, p2, t1, t2), A3 = L(p2, p3, t2, t3);
+      const B1 = L(A1, A2, t0, t2), B2 = L(A2, A3, t1, t3);
+      pts.push(L(B1, B2, t1, t2)); seg.push(i);
+    }
   }
-  return null;  // trajet trop court
+  s.push(0);
+  for (let k = 1; k < pts.length; k++) s.push(s[k - 1] + dist2(pts[k - 1], pts[k]));
+  return { pts, seg, s, L: s[s.length - 1], ferme };
 }
-// Distance cumulée (m) de chaque plot depuis le plot 0, posé au départ du trajet.
-// Le plot i est à la distance du plot i-1 plus la distance enregistrée DANS le plot i-1.
+// Point de la courbe à l'abscisse d (mètres depuis le début du fil), avec la direction
+function surCourbe(C, d) {
+  const { pts, s } = C;
+  if (pts.length < 2 || d < 0 || d > C.L) return null;
+  let lo = 0, hi = s.length - 1;
+  while (hi - lo > 1) { const mi = (lo + hi) >> 1; if (s[mi] <= d) lo = mi; else hi = mi; }
+  const l = s[hi] - s[lo], t = l ? (d - s[lo]) / l : 0;
+  const a = pts[lo], b = pts[hi];
+  return { p: [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])], dir: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+}
+// Point de la courbe le plus proche de p : abscisse, écart et n° du segment entre deux points du fil
+function projeter(C, p) {
+  let best = { d: Infinity, s: 0, seg: 0 };
+  for (let k = 1; k < C.pts.length; k++) {
+    const a = C.pts[k - 1], b = C.pts[k], vx = b[0] - a[0], vy = b[1] - a[1], l2 = vx * vx + vy * vy;
+    const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / l2)) : 0;
+    const q = [a[0] + t * vx, a[1] + t * vy], d = dist2(p, q);
+    if (d < best.d) best = { d, s: C.s[k - 1] + t * Math.sqrt(l2), seg: C.seg[k] };
+  }
+  return best;
+}
+
+// Distance cumulée (m) de chaque plot depuis la station. Le plot i est à la distance du plot i-1
+// plus la distance enregistrée DANS le plot i-1. tot = tour complet (dernier plot -> station compris).
 function cumul(plots) {
   const out = [0];
   for (let i = 1; i < plots.length; i++) out.push(out[i - 1] + plots[i - 1].dist * UNITE_M);
   return out;
 }
-// Position de chaque plot : déplacé à la main, sinon calculé sur le trajet
-function positions(n, plots) {
-  const cc = cCircuit(n), tr = cc.trajet || [], pos = cc.pos || {}, D = cumul(plots);
-  // sur un plan sans échelle, la longueur totale enregistrée est étirée sur le trajet tracé
-  const k = estPlan(carteFond) && D[D.length - 1] > 0 && tr.length > 1 ? longueur(tr) / D[D.length - 1] : 1;
-  return plots.map((p, i) => {
-    if (pos[i]) return { ll: pos[i], main: true };
-    const ll = tr.length ? pointA(tr, D[i] * k) : null;
-    return ll ? { ll, main: false } : null;
+const longueurEnregistree = plots => plots.reduce((a, p) => a + p.dist * UNITE_M, 0);
+
+// Géométrie complète d'un circuit sur son fond : courbe, échelle et position de chaque plot
+function geometrie(n, plots, fond) {
+  fond = fond || fondDe(n);
+  const fil = filDe(n), c = cCircuit(n);
+  const R = repere(fond, fil[0] || [0, 0]);
+  const C = courbe(fil.map(R.xy), fil.map(x => !!x[2]), !!c.boucle);
+  const D = cumul(plots), tot = longueurEnregistree(plots);
+  // sur un plan sans échelle, le circuit enregistré est étiré sur toute la longueur du fil
+  const ref = C.ferme ? tot : D[D.length - 1];
+  const k = estPlan(fond) && ref > 0 && C.L > 0 ? C.L / ref : 1;
+  const decal = c.decal || 0;
+  const pos = plots.map((p, i) => {
+    let d = (decal + D[i]) * k;
+    if (C.ferme && C.L > 0) d = ((d % C.L) + C.L) % C.L;
+    const q = surCourbe(C, d);
+    return q ? { ll: R.ll(q.p), s: d } : null;
   });
+  return { R, C, D, k, pos, fil, tot, decal };
 }
+// Ancienne API, gardée pour le reste de l'outil : position des plots du circuit n
+function positions(n, plots) { return geometrie(n, plots).pos; }
 
 // ---------- fonds de carte ----------
 // Tuiles IGN : on prend d'abord celle gardée dans l'appareil, sinon on la demande au serveur
@@ -88,7 +180,8 @@ function construireCarte(fond) {
   if (carte) { carte.remove(); carte = null; }
   stopGps();
   const plan = estPlan(fond);
-  carte = L.map('carteMap', plan ? { crs: L.CRS.Simple, minZoom: -4, maxZoom: 3, zoomSnap: 0.25 } : { maxZoom: 21 });
+  carte = L.map('carteMap', plan ? { crs: L.CRS.Simple, minZoom: -4, maxZoom: 4, zoomSnap: 0.25 }
+    : { maxZoom: 22, zoomSnap: 0.5, wheelPxPerZoomLevel: 80 });
   carteFond = fond;
   if (plan) {
     const id = fond.slice(5), inf = planInfos()[id], url = plansAll()[id];
@@ -96,77 +189,68 @@ function construireCarte(fond) {
     fondCalque = L.imageOverlay(url, b).addTo(carte);
     carte.fitBounds(b);
   } else {
-    fondCalque = new CoucheIGN(IGN_URL, { maxNativeZoom: IGN_ZMAX, maxZoom: 21, tileSize: 256,
+    fondCalque = new CoucheIGN(IGN_URL, { maxNativeZoom: IGN_ZMAX, maxZoom: 22, tileSize: 256,
       attribution: '© IGN Géoplateforme' }).addTo(carte);
-    // pas de vue ici : cadrer() la donne, sans charger d'abord toute la France
   }
   calque = L.layerGroup().addTo(carte);
-  brancherTrace();
   carte.on('popupclose', () => { popupOuvert = null; });
+  carte.on('click', clicCarte);
+  carte.getContainer().addEventListener('contextmenu', e => { if (edition) e.preventDefault(); });
   dejaCadre = '';
 }
 
-// ---------- tracé du trajet au doigt ----------
-// En mode tracé, un doigt dessine le trajet d'un trait continu (un simple appui ajoute un point),
-// deux doigts zooment et déplacent la carte. Chaque trait se raccroche à la fin du trajet existant.
-let trait = null, traitLigne = null, annulPile = [];
-const rond = ll => [+ll.lat.toFixed(7), +ll.lng.toFixed(7)];
-function brancherTrace() {
-  const el = carte.getContainer();
-  el.addEventListener('pointerdown', e => {
-    if (mode !== 'trace' || e.target.closest('.leaflet-control')) return;
-    if (trait) { annulerTrait(); return; }          // deuxième doigt : on laisse zoomer
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    trait = { id: e.pointerId, px: [carte.mouseEventToContainerPoint(e)] };
-    traitLigne = L.polyline([carte.containerPointToLatLng(trait.px[0])], { color: coul(current), weight: 5, opacity: .9, interactive: false }).addTo(carte);
-  });
-  el.addEventListener('pointermove', e => {
-    if (!trait || e.pointerId !== trait.id) return;
-    const p = carte.mouseEventToContainerPoint(e), der = trait.px[trait.px.length - 1];
-    if (p.distanceTo(der) < 5) return;
-    trait.px.push(p);
-    traitLigne.addLatLng(carte.containerPointToLatLng(p));
-  });
-  const fin = e => {
-    if (!trait || e.pointerId !== trait.id) return;
-    // trait simplifié (écart de 3 px max) pour garder peu de points ; un appui seul donne un point
-    const px = trait.px.length > 2 ? L.LineUtil.simplify(trait.px, 3) : trait.px.slice(0, trait.px.length > 1 && trait.px[0].distanceTo(trait.px[1]) > 10 ? 2 : 1);
-    const pts = px.map(p => rond(carte.containerPointToLatLng(p)));
-    annulerTrait();
-    setCircuit(current, c => { c.fond = carteFond; c.trajet = c.trajet || []; annulPile.push(c.trajet.length); c.trajet.push(...pts); });
-    render();
-  };
-  el.addEventListener('pointerup', fin);
-  el.addEventListener('pointercancel', () => annulerTrait());
+// ---------- édition du fil (PC) ----------
+// Clic sur la photo : nouveau point au bout du fil (Maj+clic : angle vif)
+function clicCarte(e) {
+  if (!edition) return;
+  const ll = [+e.latlng.lat.toFixed(8), +e.latlng.lng.toFixed(8)];
+  modifier(current, c => { c.fil.push(e.originalEvent.shiftKey ? [...ll, 1] : ll); });
+  render();
 }
-function annulerTrait() {
-  if (traitLigne) traitLigne.remove();
-  trait = null; traitLigne = null;
+// Clic sur le fil : point inséré à cet endroit
+function insererSurFil(n, latlng, vif) {
+  const g = geometrie(n, saves[+$('selMain').value].circuits[n] || []);
+  const ll = [+latlng.lat.toFixed(8), +latlng.lng.toFixed(8)];
+  const pr = projeter(g.C, g.R.xy(ll));
+  modifier(n, c => { c.fil.splice(pr.seg + 1, 0, vif ? [...ll, 1] : ll); });
+  render();
 }
-function modeTrace(on) {
-  mode = on ? 'trace' : null;
-  annulPile = [];
+function modeEdition(on) {
+  edition = !!on && peutEditer;
+  if (carte) carte.closePopup();
 }
+document.addEventListener('keydown', e => {
+  if (vue !== 'carte' || !peutEditer || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); annuler(); }
+  else if (e.key === 'Escape' && edition) { modeEdition(false); render(); }
+});
 
 // ---------- dessin ----------
+// Plot = petit point de la couleur du circuit, posé sur le fil, sans numéro (le numéro est dans la bulle).
+// La zone cliquable est plus grande que le point, pour viser facilement.
 function icone(n, i, cl, petit) {
-  const s = petit ? 18 : 38;   // 38 px : se touche avec un gant
-  return L.divIcon({ className: '', iconSize: [s, s], iconAnchor: [s / 2, s / 2],
-    html: `<div class="pl ${cl}" style="--c:${coul(n)}">${petit ? '' : i}</div>` });
+  const s = petit ? 14 : (peutEditer ? 22 : 30);
+  return L.divIcon({ className: 'plz', iconSize: [s, s], iconAnchor: [s / 2, s / 2],
+    html: `<div class="pl ${cl}" style="--c:${coul(n)}" title="Plot ${i}"></div>` });
+}
+function iconePoint(k, vif, premier) {
+  return L.divIcon({ className: '', iconSize: [14, 14], iconAnchor: [7, 7],
+    html: `<div class="pf${vif ? ' vif' : ''}${premier ? ' prem' : ''}" title="Point ${k + 1}${vif ? ' (angle vif)' : ''}"></div>` });
+}
+function iconeFleche(n, angle) {
+  return L.divIcon({ className: '', iconSize: [16, 16], iconAnchor: [8, 8],
+    html: `<div class="fl" style="--c:${coul(n)};transform:rotate(${-angle}rad)"></div>` });
 }
 function infosPlot(n, i) {
   const plots = saves[+$('selMain').value].circuits[n] || [], p = plots[i];
   const w = Object.values(checks(p, plots, i));
-  let dist = '';
-  if (p.dist) {
-    const ps = positions(n, plots), a = ps[i], b = ps[(i + 1) % plots.length];
-    const suiv = i + 1 < plots.length ? i + 1 : 0;
-    dist = `<div>Distance enregistrée jusqu'au plot ${suiv} : <b>${(p.dist * UNITE_M).toFixed(2).replace('.', ',')} m</b>`
-      + (a && b && !estPlan(carteFond) ? ` · sur la carte : ${mesure(a.ll, b.ll).toFixed(1).replace('.', ',')} m` : '') + '</div>';
-  }
+  const suiv = i + 1 < plots.length ? i + 1 : 0;
+  const dist = p.dist ? `<div>Distance jusqu'au plot ${suiv} : <b>${(p.dist * UNITE_M).toFixed(2).replace('.', ',')} m</b></div>` : '';
   const fait = doneSet(n).has(i);
+  const lots = (saves[+$('selMain').value].lots || []).filter(l => l.circuit === n && l.debut <= i && i <= l.fin).map(l => l.n);
   return `<div class="bul"><b>${esc(cLabel(n))} · plot ${i}</b>
     <div>${esc(p.type)} · ${p.vitesse}${p.attente ? ' · ' + p.attente + ' s' : ''} · profil ${p.profil} · lame ${p.lame}</div>
+    ${lots.length ? `<div>Lot ${lots.join(', ')}</div>` : ''}
     <div>Badge ${p.tel}</div>${dist}
     ${w.length ? `<div class="rem">${w.map(esc).join(' · ')}</div>` : ''}
     <div class="bbtn">${n === current ? `<button data-coche="${i}">${fait ? 'Décocher' : 'Marquer vérifié'}</button>` : `<button data-voir="${n}">Voir ce circuit</button>`}</div>
@@ -178,59 +262,132 @@ function ouvrirBulle(m, n, i) {
   const el = m.getPopup().getElement();
   el.querySelector('[data-coche]')?.addEventListener('click', () => { toggleDone(n, i); render(); });
   el.querySelector('[data-voir]')?.addEventListener('click', () => { current = n; carte.closePopup(); render(); });
-  // plots voisins : utile quand deux plots se touchent sur la carte (29 cm d'écart par exemple)
   el.querySelectorAll('[data-aller]').forEach(b => b.addEventListener('click', () => {
     const j = +b.dataset.aller, v = marqueurs[n + '/' + j];
     if (!v) { alert('Le plot ' + j + " n'est pas encore sur la carte."); return; }
     carte.closePopup(); ouvrirBulle(v, n, j);
   }));
 }
+const estLot = p => p.type === 'Lot';
+
+// Flèches du sens de marche, une tous les ~ 60 px à l'écran
+function fleches(n, g) {
+  if (g.C.L <= 0) return;
+  const mpp = estPlan(carteFond) ? 1 / Math.pow(2, carte.getZoom())
+    : 40075016 * Math.cos(carte.getCenter().lat * Math.PI / 180) / Math.pow(2, carte.getZoom() + 8);
+  const pas = Math.max(mpp * 90, 2);
+  for (let d = pas / 2; d < g.C.L; d += pas) {
+    const q = surCourbe(g.C, d);
+    if (q) L.marker(g.R.ll(q.p), { icon: iconeFleche(n, q.dir), interactive: false, keyboard: false }).addTo(calque);
+  }
+}
 
 function dessiner() {
   if (!carte) return;
-  const garde = popupOuvert;   // la bulle ouverte se ferme quand on retire les plots : on la rouvrira
+  const garde = popupOuvert;
   calque.clearLayers();
-  marqueurs = {};
+  marqueurs = {}; apercuLigne = null;
   const s = saves[+$('selMain').value];
   const nums = Object.keys(s.circuits).map(Number).filter(n => fondDe(n) === carteFond);
-  // le circuit affiché en dernier, pour qu'il passe au-dessus des autres
-  nums.sort((a, b) => (a === current) - (b === current) || a - b);
+  nums.sort((a, b) => (a === current) - (b === current) || a - b);   // circuit affiché par-dessus
   const nx = guide ? nextExpected() : -1;
-  const horsCarte = [];
+  let gCur = null;
   for (const n of nums) {
-    const cur = n === current, plots = s.circuits[n], tr = cCircuit(n).trajet || [];
-    if (tr.length > 1) L.polyline(tr, { color: coul(n), weight: cur ? 5 : 3, opacity: cur ? .9 : .5, dashArray: cur ? null : '6 6', interactive: false }).addTo(calque);
-    if (cur && mode === 'trace') tr.slice(0, 1).forEach((ll, k) => L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: coul(n), fillOpacity: 1, interactive: false }).addTo(calque));
-    const done = doneSet(n), ps = positions(n, plots);
-    ps.forEach((x, i) => {
-      if (!x) { if (cur) horsCarte.push(i); return; }
-      const cl = [cur ? 'cur' : 'autre', done.has(i) ? 'ok' : '', cur && i === nx ? 'next' : '', x.main ? 'main' : ''].join(' ');
-      const m = L.marker(x.ll, { icon: icone(n, i, cl, !cur), draggable: cur && mode === 'deplace', interactive: mode !== 'trace', zIndexOffset: cur ? (i === nx ? 2000 : 1000) : 0, keyboard: false }).addTo(calque);
+    const cur = n === current, plots = s.circuits[n], g = geometrie(n, plots, carteFond);
+    if (cur) gCur = g;
+    if (g.C.pts.length > 1) {
+      const ligne = L.polyline(g.C.pts.map(g.R.ll), { color: coul(n), weight: cur ? 5 : 3, opacity: cur ? .95 : .6,
+        interactive: cur && edition, bubblingMouseEvents: false, className: cur && edition ? 'fil-edit' : '' }).addTo(calque);
+      if (cur && edition) ligne.on('click', e => insererSurFil(n, e.latlng, e.originalEvent.shiftKey));
+      if (cur) fleches(n, g);
+    }
+    // points du fil, en édition seulement
+    if (cur && edition) g.fil.forEach((ll, k) => {
+      const m = L.marker(ll, { icon: iconePoint(k, !!ll[2], k === 0), draggable: true, zIndexOffset: 3000, keyboard: false, bubblingMouseEvents: false }).addTo(calque);
+      m.on('click', e => {
+        if (e.originalEvent.shiftKey) { modifier(n, c => { const p = c.fil[k]; c.fil[k] = p[2] ? [p[0], p[1]] : [p[0], p[1], 1]; }); render(); }
+        else if (k === 0 && g.fil.length >= 3 && !cCircuit(n).boucle) { modifier(n, c => { c.boucle = true; }); render(); }
+      });
+      m.on('contextmenu', e => { L.DomEvent.preventDefault(e.originalEvent); modifier(n, c => { c.fil.splice(k, 1); if (c.fil.length < 3) delete c.boucle; }); render(); });
+      m.on('drag', () => apercu(n, plots, k, m.getLatLng()));
+      m.on('dragend', () => { const q = m.getLatLng(); modifier(n, c => { c.fil[k] = [+q.lat.toFixed(8), +q.lng.toFixed(8), ...(c.fil[k][2] ? [1] : [])]; }); render(); });
+    });
+    const done = doneSet(n);
+    g.pos.forEach((x, i) => {
+      if (!x) return;
+      const p = plots[i];
+      const cl = [cur ? 'cur' : 'autre', estLot(p) ? 'lot' : '', i === 0 ? 'sta' : '', done.has(i) ? 'ok' : '', cur && i === nx ? 'next' : ''].join(' ');
+      const m = L.marker(x.ll, { icon: icone(n, i, cl, !cur), draggable: cur && edition, zIndexOffset: cur ? (i === nx ? 2000 : 1000) : 0, keyboard: false }).addTo(calque);
       marqueurs[n + '/' + i] = m;
       m.on('click', () => ouvrirBulle(m, n, i));
-      m.on('dragend', () => { const ll = m.getLatLng(); setCircuit(n, c => { (c.pos = c.pos || {})[i] = [+ll.lat.toFixed(7), +ll.lng.toFixed(7)]; }); dessiner(); });
+      if (cur && edition) {
+        m.on('dragstart', () => carte.closePopup());
+        m.on('drag', () => recaler(n, plots, i, m.getLatLng(), true));
+        m.on('dragend', () => recaler(n, plots, i, m.getLatLng(), false));
+      }
       if (garde === n + '/' + i) ouvrirBulle(m, n, i);
     });
   }
-  // état et aide
-  const plots = s.circuits[current] || [], tr = cCircuit(current).trajet || [];
-  let msg = '';
-  if (mode === 'trace') msg = tr.length ? `${estPlan(carteFond) ? 'Trajet commencé' : 'Trajet : ' + Math.round(longueur(tr)) + ' m'}. Continue au doigt, le trait repart du bout du trajet.`
-    : 'Dessine le trajet du wagon au doigt, d\'un trait, en partant du plot 0 (station) dans son sens de marche. Deux doigts pour zoomer ou déplacer la carte.';
-  else if (mode === 'deplace') msg = 'Fais glisser un plot du circuit à sa vraie place. Il reste à cet endroit, même si tu retraces le trajet.';
-  else if (!tr.length && !Object.keys(cCircuit(current).pos || {}).length) msg = estPlan(carteFond) ? 'Touche « Dessiner le trajet » pour dessiner le parcours du wagon sur le plan.'
-    : 'Touche « Ma position » ou colle les coordonnées GPS de la ferme, zoome dessus puis « Dessiner le trajet ».';
-  if (horsCarte.length && tr.length) {
-    const D = cumul(plots), reste = D[horsCarte[0]] - longueur(tr);
-    msg += ` ${horsCarte.length} plot${horsCarte.length > 1 ? 's' : ''} pas encore sur la carte` + (estPlan(carteFond) ? '.' : ` : trajet trop court d'environ ${Math.max(1, Math.round(reste))} m.`);
-  }
-  $('cMsg').textContent = msg.trim();
-  // tour guidé : la carte suit le prochain plot
-  if (guide && nx >= 0 && nx !== dernierSuivant) {
-    const x = positions(current, plots)[nx];
+  majMessage(s, gCur);
+  if (guide && nx >= 0 && nx !== dernierSuivant && gCur) {
+    const x = gCur.pos[nx];
     if (x) carte.panTo(x.ll, { animate: true });
   }
   dernierSuivant = guide ? nx : null;
+}
+
+// Pendant qu'on glisse un point du fil : courbe et plots suivent sans tout redessiner
+let apercuLigne = null;
+function apercu(n, plots, k, q) {
+  const fil = filDe(n).map(x => x.slice());
+  fil[k] = [q.lat, q.lng, ...(fil[k][2] ? [1] : [])];
+  const c = cCircuit(n), R = repere(carteFond, fil[0]);
+  const C = courbe(fil.map(R.xy), fil.map(x => !!x[2]), !!c.boucle);
+  if (apercuLigne) apercuLigne.remove();
+  apercuLigne = L.polyline(C.pts.map(R.ll), { color: '#fff', weight: 2, dashArray: '4 4', interactive: false }).addTo(calque);
+}
+
+// Un plot glissé à la main : on cherche où il tombe sur le fil, et tout le circuit
+// (station comprise) glisse le long du fil pour que ce plot soit à cet endroit.
+function recaler(n, plots, i, latlng, vif) {
+  const g = geometrie(n, plots, carteFond);
+  if (g.C.L <= 0) return;
+  const pr = projeter(g.C, g.R.xy([latlng.lat, latlng.lng]));
+  let decal = pr.s / g.k - g.D[i];
+  if (g.C.ferme) { const T = g.C.L / g.k; decal = ((decal % T) + T) % T; }
+  if (vif) {
+    // aperçu : les autres plots bougent avec la souris
+    plots.forEach((p, j) => {
+      if (j === i) return;
+      let d = (decal + g.D[j]) * g.k;
+      if (g.C.ferme) d = ((d % g.C.L) + g.C.L) % g.C.L;
+      const q = surCourbe(g.C, d), m = marqueurs[n + '/' + j];
+      if (m) { if (q) { m.setLatLng(g.R.ll(q.p)); m.setOpacity(1); } else m.setOpacity(0); }
+    });
+    return;
+  }
+  modifier(n, c => { c.decal = Math.round(decal * 1000) / 1000; });
+  render();
+}
+
+function majMessage(s, g) {
+  const plots = s.circuits[current] || [];
+  const tot = longueurEnregistree(plots), plan = estPlan(carteFond);
+  const m = v => v.toFixed(1).replace('.', ',') + ' m';
+  let msg = '';
+  if (g && g.C.L > 0 && !plan) msg = `Fil dessiné : ${m(g.C.L)}${g.C.ferme ? ' (boucle)' : ''} · circuit enregistré : ${m(tot)}.`;
+  const hors = g ? g.pos.map((x, i) => x ? -1 : i).filter(i => i >= 0) : [];
+  if (g && g.fil.length > 1 && hors.length) {
+    const avant = hors.filter(i => (g.decal + g.D[i]) < 0).length;
+    msg += ` ${hors.length} plot${hors.length > 1 ? 's' : ''} hors du fil`
+      + (avant ? ' : la station est avant le début du fil, glisse un plot ou rallonge le fil' : plan ? '.' : ` : fil trop court d'environ ${Math.max(1, Math.round((g.decal + g.D[hors[hors.length - 1]]) - g.C.L / g.k))} m.`);
+  }
+  if (edition) msg = (g && g.fil.length ? '' : 'Pars de la station : ')
+    + 'clic = point du fil dans le sens du wagon, Maj+clic = angle vif, clic sur le fil = point inséré, clic droit sur un point = supprimé, clic sur le premier point = boucle. Glisse un plot pour recaler tout le circuit. Ctrl+Z annule. ' + msg;
+  else if (!g || g.fil.length < 2) msg = peutEditer
+    ? (plan ? 'Touche « Dessiner le fil » pour dessiner le parcours du wagon sur le plan.' : 'Colle les coordonnées GPS de la ferme, zoome sur la station puis « Dessiner le fil ».')
+    : 'Le fil de ce circuit n\'est pas encore dessiné. Il se dessine sur ordinateur, dans la version web.';
+  $('cMsg').textContent = msg.trim();
 }
 
 // Cadrage au premier affichage d'un circuit
@@ -239,11 +396,11 @@ function cadrer() {
   if (dejaCadre === cle) return;
   dejaCadre = cle;
   const s = saves[+$('selMain').value], pts = [];
-  const ajoute = n => { const plots = s.circuits[n] || []; (cCircuit(n).trajet || []).forEach(x => pts.push(x)); positions(n, plots).forEach(x => x && pts.push(x.ll)); };
+  const ajoute = n => { filDe(n).forEach(x => pts.push([x[0], x[1]])); };
   ajoute(current);
   if (!pts.length) Object.keys(s.circuits).map(Number).filter(n => fondDe(n) === carteFond).forEach(ajoute);
-  if (pts.length === 1) carte.setView(pts[0], estPlan(carteFond) ? 0 : 18);
-  else if (pts.length) carte.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: estPlan(carteFond) ? 2 : 19 });
+  if (pts.length === 1) carte.setView(pts[0], estPlan(carteFond) ? 0 : 19);
+  else if (pts.length) carte.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: estPlan(carteFond) ? 2 : 20 });
   else if (!carte._loaded) carte.setView([46.6, 2.4], 6);
 }
 
@@ -252,28 +409,31 @@ function majOutils() {
   const plan = estPlan(carteFond), plans = planInfos();
   $('cFond').innerHTML = `<option value="ign">Photo aérienne IGN</option>`
     + Object.keys(plans).map(id => `<option value="plan:${id}">Plan : ${esc(plans[id].nom)}</option>`).join('')
-    + `<option value="+">Importer une photo de plan…</option>`;
+    + (peutEditer ? `<option value="+">Importer une photo de plan…</option>` : '');
   $('cFond').value = carteFond;
+  $('cFond').classList.toggle('hidden', !peutEditer && !Object.keys(plans).length);
+  $('cFond').disabled = !peutEditer;
   $('cIgn').classList.toggle('hidden', plan);
-  $('cPlanDel').classList.toggle('hidden', !plan);
-  $('cTrace').classList.toggle('on', mode === 'trace');
-  $('cTrace').textContent = mode === 'trace' ? 'Fini' : 'Dessiner le trajet';
-  $('cDep').classList.toggle('on', mode === 'deplace');
-  $('cDep').textContent = mode === 'deplace' ? 'Fini' : 'Déplacer des plots';
-  const cc = cCircuit(current);
-  $('cUndo').classList.toggle('hidden', mode !== 'trace' || !(cc.trajet || []).length);
-  $('cAuto').classList.toggle('hidden', !Object.keys(cc.pos || {}).length);
-  $('cEff').classList.toggle('hidden', !(cc.trajet || []).length && !Object.keys(cc.pos || {}).length);
+  $('cPlanDel').classList.toggle('hidden', !plan || !peutEditer);
+  const cc = cCircuit(current), fil = filDe(current);
+  $('cOutils').classList.toggle('hidden', !peutEditer);
+  $('cEdit').classList.toggle('on', edition);
+  $('cEdit').textContent = edition ? 'Fini' : (fil.length ? 'Modifier le fil' : 'Dessiner le fil');
+  $('cUndo').classList.toggle('hidden', !annul.length);
+  $('cBoucle').classList.toggle('hidden', !edition || fil.length < 3);
+  $('cBoucle').textContent = cc.boucle ? 'Ouvrir la boucle' : 'Fermer la boucle';
+  $('cDecal').classList.toggle('hidden', !cc.decal);
+  $('cEff').classList.toggle('hidden', !fil.length);
   $('cGps').classList.toggle('on', !!gps);
   $('cLeg').innerHTML = Object.keys(saves[+$('selMain').value].circuits).map(Number)
     .filter(n => fondDe(n) === carteFond)
-    .map(n => `<span class="${n === current ? 'on' : ''}" data-n="${n}"><i style="background:${coul(n)}"></i>${esc(cLabel(n))}</span>`).join('');
+    .map(n => `<span class="${n === current ? 'on' : ''}" data-n="${n}"><i style="background:${coul(n)}"></i>${esc(cLabel(n))}</span>`).join('')
+    + '<span class="lg-lot"><i></i>Plot Lot</span>';
   $('cLeg').querySelectorAll('[data-n]').forEach(x => x.onclick = () => { current = +x.dataset.n; render(); });
 }
 
 // Appelé à la fin de chaque render() de app.js
 function carteRendu() {
-  // circuit masqué par les contrôles du fichier : on reste sur le message, pas de carte
   const masque = !!(saves[+$('selMain').value].bloques || {})[current];
   const voirCarte = vue === 'carte' && !masque;
   $('vTab').classList.toggle('on', vue === 'table');
@@ -281,15 +441,14 @@ function carteRendu() {
   $('vCarte').classList.toggle('on', vue === 'carte');
   $('panel').classList.toggle('hidden', voirCarte);
   $('carteBox').classList.toggle('hidden', !voirCarte);
-  if (!voirCarte) { mode = null; return; }
+  if (!voirCarte) { edition = false; return; }
   const f = fondDe(current);
-  if (!carte || f !== carteFond) { mode = null; construireCarte(f); }
+  if (!carte || f !== carteFond) { construireCarte(f); }
   else carte.invalidateSize();
   cadrer();
-  // en mode tracé, un doigt dessine : la carte ne se déplace qu'à deux doigts
-  if (mode === 'trace') carte.dragging.disable(); else carte.dragging.enable();
-  // sans ça, le navigateur prend le doigt pour faire défiler la page et coupe le trait
-  carte.getContainer().classList.toggle('trace', mode === 'trace');
+  carte.getContainer().classList.toggle('edition', edition);
+  carte.doubleClickZoom[edition ? 'disable' : 'enable']();
+  if (!carte._zoomFl) { carte._zoomFl = true; carte.on('zoomend', () => { if (vue === 'carte') dessiner(); }); }
   majOutils();
   dessiner();
   majCache();
@@ -297,22 +456,21 @@ function carteRendu() {
 // Nouveau wagon ouvert : on repart d'une carte neuve
 function carteReset() {
   if (carte) { carte.remove(); carte = null; }
-  stopGps(); carteFond = null; mode = null; dejaCadre = ''; popupOuvert = null; dernierSuivant = null;
+  stopGps(); carteFond = null; edition = false; dejaCadre = ''; popupOuvert = null; dernierSuivant = null; annul = [];
 }
 
-$('vTab').onclick = () => { vue = 'table'; mode = null; render(); };
-$('vLots').onclick = () => { vue = 'lots'; mode = null; render(); };
+$('vTab').onclick = () => { vue = 'table'; edition = false; render(); };
+$('vLots').onclick = () => { vue = 'lots'; edition = false; render(); };
 $('vCarte').onclick = () => { vue = 'carte'; render(); $('vCarte').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
-$('cTrace').onclick = () => { modeTrace(mode !== 'trace'); render(); };
-$('cDep').onclick = () => { mode = mode === 'deplace' ? null : 'deplace'; render(); };
-// Annuler : retire le dernier trait dessiné (ou le dernier point s'il n'y a plus de trait en mémoire)
-$('cUndo').onclick = () => {
-  const n = annulPile.pop();
-  setCircuit(current, c => { c.trajet = c.trajet || []; if (n === undefined) c.trajet.pop(); else c.trajet.length = n; });
+$('cEdit').onclick = () => { modeEdition(!edition); render(); };
+$('cUndo').onclick = annuler;
+$('cBoucle').onclick = () => { modifier(current, c => { if (c.boucle) delete c.boucle; else c.boucle = true; }); render(); };
+$('cDecal').onclick = () => { modifier(current, c => { delete c.decal; }); render(); };
+$('cEff').onclick = () => {
+  if (!confirm('Effacer le fil du circuit ' + current + ' ? (Ctrl+Z pour revenir en arrière)')) return;
+  modifier(current, c => { c.fil = []; delete c.boucle; delete c.decal; });
   render();
 };
-$('cAuto').onclick = () => { if (confirm('Remettre tous les plots du circuit ' + current + ' à leur place calculée par la distance ?')) { setCircuit(current, c => { delete c.pos; }); render(); } };
-$('cEff').onclick = () => { if (confirm('Effacer le trajet et les plots déplacés du circuit ' + current + ' ?')) { setCircuit(current, c => { delete c.trajet; delete c.pos; }); mode = null; render(); } };
 
 // Changement de fond pour le circuit affiché
 $('cFond').onchange = e => {
@@ -321,11 +479,11 @@ $('cFond').onchange = e => {
   changerFond(v);
 };
 function changerFond(v) {
-  const cc = cCircuit(current);
   if (v === fondDe(current)) return;
-  if (((cc.trajet || []).length || Object.keys(cc.pos || {}).length)
-    && !confirm('Le trajet du circuit ' + current + ' a été tracé sur l\'autre fond. Il sera effacé. Continuer ?')) { $('cFond').value = carteFond; return; }
-  setCircuit(current, c => { c.fond = v; delete c.trajet; delete c.pos; });
+  if (filDe(current).length
+    && !confirm('Le fil du circuit ' + current + ' a été dessiné sur l\'autre fond. Il sera effacé. Continuer ?')) { $('cFond').value = carteFond; return; }
+  setCircuit(current, c => { c.fond = v; delete c.trajet; delete c.pos; delete c.fil; delete c.boucle; delete c.decal; });
+  annul = [];
   render();
 }
 // Photo de plan : réduite à 2400 px pour rester légère dans l'appareil et la sauvegarde
@@ -347,7 +505,7 @@ $('cPlanIn').onchange = async e => {
 };
 $('cPlanDel').onclick = () => {
   const id = carteFond.slice(5), nom = (planInfos()[id] || {}).nom;
-  if (!confirm(`Retirer le plan « ${nom} » ? Les trajets tracés dessus seront effacés.`)) return;
+  if (!confirm(`Retirer le plan « ${nom} » ? Les fils dessinés dessus seront effacés.`)) return;
   setMeta(x => {
     delete (x.plans || {})[id];
     for (const n in x.carte || {}) if (x.carte[n].fond === 'plan:' + id) x.carte[n] = { fond: 'ign' };
@@ -417,11 +575,10 @@ async function majCache() {
   $('cVider').classList.toggle('hidden', !n);
 }
 $('cHors').onclick = async () => {
-  // zone : les trajets IGN de ce wagon avec 150 m de marge, sinon ce qui est à l'écran
+  // zone : les fils IGN de ce wagon avec 150 m de marge, sinon ce qui est à l'écran
   const s = saves[+$('selMain').value], pts = [];
   for (const n in s.circuits) if (fondDe(+n) === 'ign') {
-    (cCircuit(n).trajet || []).forEach(x => pts.push(x));
-    Object.values(cCircuit(n).pos || {}).forEach(x => pts.push(x));
+    filDe(+n).forEach(x => pts.push([x[0], x[1]]));
   }
   let b;
   if (pts.length) {
@@ -429,7 +586,7 @@ $('cHors').onclick = async () => {
     const dLat = 150 / 111320, dLng = 150 / (111320 * Math.cos(nw.lat * Math.PI / 180));
     b = L.latLngBounds([nw.lat + dLat, nw.lng - dLng], [se.lat - dLat, se.lng + dLng]);
   } else if (carte.getZoom() >= 15) b = carte.getBounds();
-  else { alert('Zoome d\'abord sur la ferme (ou trace un trajet), puis recommence.'); return; }
+  else { alert('Zoome d\'abord sur la ferme (ou dessine un fil), puis recommence.'); return; }
   const deja = new Set(await tuilesCles());
   const liste = tuilesZone(b).filter(t => !deja.has(t.join('/')));
   if (!liste.length) { alert('Cette zone est déjà gardée dans l\'appareil.'); return; }
@@ -454,6 +611,6 @@ $('cHors').onclick = async () => {
   majCache();
 };
 $('cVider').onclick = async () => {
-  if (!confirm('Effacer toutes les images aériennes gardées dans l\'appareil ? Les trajets et plots ne bougent pas.')) return;
+  if (!confirm('Effacer toutes les images aériennes gardées dans l\'appareil ? Les fils et plots ne bougent pas.')) return;
   await tuilesVider(); majCache();
 };
