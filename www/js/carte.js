@@ -382,10 +382,10 @@ function majMessage(s, g) {
   const m = v => v.toFixed(1).replace('.', ',') + ' m';
   let msg = '';
   if (edition) msg = (g && g.fil.length ? '' : 'Pars de la station : ')
-    + 'clic = point du fil dans le sens du wagon · Maj+clic = angle vif · clic sur le fil = point ajouté · clic droit sur un point = supprimé · plot tiré à la souris = circuit recalé · Ctrl+Z annule.';
+    + 'clic = point du circuit dans le sens du wagon · Maj+clic = angle vif · clic sur le circuit = point ajouté · clic droit sur un point = supprimé · plot tiré à la souris = circuit recalé · Ctrl+Z annule.';
   else if (!g || g.fil.length < 2) msg = peutEditer
-    ? (plan ? 'Touche « Dessiner le fil » pour dessiner le parcours du wagon sur le plan.' : 'Colle les coordonnées GPS de la ferme, zoome sur la station puis « Dessiner le fil ».')
-    : 'Le fil de ce circuit n\'est pas encore dessiné. Il se dessine sur ordinateur, dans la version web.';
+    ? (plan ? 'Touche « Dessiner le circuit » pour dessiner le parcours du wagon sur le plan.' : 'Colle les coordonnées GPS de la ferme, zoome sur la station puis « Dessiner le circuit ».')
+    : 'Ce circuit n\'est pas encore dessiné. Il se dessine sur ordinateur, dans la version web.';
   $('cMsg').textContent = msg.trim();
   $('cMsg').classList.toggle('hidden', !msg.trim());
 }
@@ -420,7 +420,7 @@ function majOutils() {
   const cc = cCircuit(current), fil = filDe(current);
   $('cOutils').classList.toggle('hidden', !peutEditer);
   $('cEdit').classList.toggle('on', edition);
-  $('cEdit').textContent = edition ? 'Fini' : (fil.length ? 'Modifier le fil' : 'Dessiner le fil');
+  $('cEdit').textContent = edition ? 'Fini' : (fil.length ? 'Modifier le circuit' : 'Dessiner le circuit');
   $('cUndo').classList.toggle('hidden', !annul.length);
   $('cDecal').classList.toggle('hidden', !cc.decal);
   $('cEff').classList.toggle('hidden', !fil.length);
@@ -472,7 +472,7 @@ $('cEdit').onclick = () => { modeEdition(!edition); render(); };
 $('cUndo').onclick = annuler;
 $('cDecal').onclick = () => { modifier(current, c => { delete c.decal; }); render(); };
 $('cEff').onclick = () => {
-  if (!confirm('Effacer le fil du circuit ' + current + ' ? (Ctrl+Z pour revenir en arrière)')) return;
+  if (!confirm('Effacer le tracé du circuit ' + current + ' ? (Ctrl+Z pour revenir en arrière)')) return;
   modifier(current, c => { c.fil = []; delete c.boucle; delete c.decal; });
   render();
 };
@@ -486,7 +486,7 @@ $('cFond').onchange = e => {
 function changerFond(v) {
   if (v === fondDe(current)) return;
   if (filDe(current).length
-    && !confirm('Le fil du circuit ' + current + ' a été dessiné sur l\'autre fond. Il sera effacé. Continuer ?')) { $('cFond').value = carteFond; return; }
+    && !confirm('Le circuit ' + current + ' a été dessiné sur l\'autre fond. Il sera effacé. Continuer ?')) { $('cFond').value = carteFond; return; }
   setCircuit(current, c => { c.fond = v; delete c.trajet; delete c.pos; delete c.fil; delete c.boucle; delete c.decal; });
   annul = [];
   render();
@@ -510,7 +510,7 @@ $('cPlanIn').onchange = async e => {
 };
 $('cPlanDel').onclick = () => {
   const id = carteFond.slice(5), nom = (planInfos()[id] || {}).nom;
-  if (!confirm(`Retirer le plan « ${nom} » ? Les fils dessinés dessus seront effacés.`)) return;
+  if (!confirm(`Retirer le plan « ${nom} » ? Les circuits dessinés dessus seront effacés.`)) return;
   setMeta(x => {
     delete (x.plans || {})[id];
     for (const n in x.carte || {}) if (x.carte[n].fond === 'plan:' + id) x.carte[n] = { fond: 'ign' };
@@ -576,7 +576,7 @@ $('cHors').onclick = async () => {
     const dLat = 150 / 111320, dLng = 150 / (111320 * Math.cos(nw.lat * Math.PI / 180));
     b = L.latLngBounds([nw.lat + dLat, nw.lng - dLng], [se.lat - dLat, se.lng + dLng]);
   } else if (carte.getZoom() >= 15) b = carte.getBounds();
-  else { alert('Zoome d\'abord sur la ferme (ou dessine un fil), puis recommence.'); return; }
+  else { alert('Zoome d\'abord sur la ferme (ou dessine un circuit), puis recommence.'); return; }
   const deja = new Set(await tuilesCles());
   const liste = tuilesZone(b).filter(t => !deja.has(t.join('/')));
   if (!liste.length) { alert('Cette zone est déjà gardée dans l\'appareil.'); return; }
@@ -601,6 +601,6 @@ $('cHors').onclick = async () => {
   majCache();
 };
 $('cVider').onclick = async () => {
-  if (!confirm('Effacer toutes les images aériennes gardées dans l\'appareil ? Les fils et plots ne bougent pas.')) return;
+  if (!confirm('Effacer toutes les images aériennes gardées dans l\'appareil ? Les circuits et plots ne bougent pas.')) return;
   await tuilesVider(); majCache();
 };

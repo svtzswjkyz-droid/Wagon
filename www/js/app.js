@@ -253,7 +253,7 @@ document.getElementById('inBackup').onchange = async e => {
   if (!data || data.app !== 'optiwagon' || !data.wagons) { alert("Ce fichier n'est pas une sauvegarde de wagons."); return; }
   const m = memLoad(), ids = Object.keys(data.wagons);
   const dup = ids.filter(id => m[id]);
-  if (dup.length && !confirm(`Ce fichier contient ${ids.length} wagon(s). ${dup.length} sont déjà sur cet appareil (${dup.join(', ')}) : ils seront remplacés par la version du fichier (réglages, noms, fils). Les plots cochés ici ne bougent pas. Continuer ?`)) return;
+  if (dup.length && !confirm(`Ce fichier contient ${ids.length} wagon(s). ${dup.length} sont déjà sur cet appareil (${dup.join(', ')}) : ils seront remplacés par la version du fichier (réglages, noms, circuits dessinés). Les plots cochés ici ne bougent pas. Continuer ?`)) return;
   ids.forEach(id => { m[id] = data.wagons[id]; });
   memSave(m);
   const c = doneAll();

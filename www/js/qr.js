@@ -58,10 +58,10 @@ async function montrerQr() {
   const box = document.getElementById('qrBox');
   box.innerHTML = `<div class="qrin"><h2>QR code du wagon ${esc(serial)}${mt.ferme ? ' - ' + esc(mt.ferme) : ''}</h2>
     <p>Dans l'appli du téléphone, page d'accueil, touche « Scanner le QR code d'un wagon »${tx.length > 1 ? ` et scanne les ${tx.length} codes, dans n'importe quel ordre` : ''}.
-    Le téléphone récupère la ferme, le nom des circuits et ${nbFils ? `les fils de ${nbFils} circuit${nbFils > 1 ? 's' : ''}` : 'aucun fil (aucun fil dessiné sur la photo aérienne)'}.
+    Le téléphone récupère la ferme, le nom des circuits et ${nbFils ? `le tracé de ${nbFils} circuit${nbFils > 1 ? 's' : ''}` : 'aucun tracé (aucun circuit dessiné sur la photo aérienne)'}.
     Les réglages viennent ensuite de la sauvegarde .ims du wagon.</p>
     <div class="qrs">${tx.map((t, i) => `<figure><img src="${qrImage(t, 600)}" alt="QR code ${i + 1}">${tx.length > 1 ? `<figcaption>${i + 1} / ${tx.length}</figcaption>` : ''}</figure>`).join('')}</div>
-    <p class="qrd">Fils du ${new Date(qrDonnees(serial).t * 60000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}. Si tu modifies un fil, refais le QR code.</p>
+    <p class="qrd">Circuits dessinés le ${new Date(qrDonnees(serial).t * 60000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}. Si tu modifies un circuit, refais le QR code.</p>
     <div class="qrb"><button id="qrPrint">Imprimer</button><button id="qrClose">Fermer</button></div></div>`;
   box.classList.remove('hidden');
   document.getElementById('qrClose').onclick = () => box.classList.add('hidden');
@@ -142,7 +142,7 @@ function appliquerQr(d) {
   let w = m[d.s];
   const quand = x => new Date(x).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
   if (w && w.meta && w.meta.carteMaj && w.meta.carteMaj > t + 60000
-    && !confirm(`Ce téléphone a des fils plus récents pour le wagon ${d.s} (${quand(w.meta.carteMaj)}) que ce QR code (${quand(t)}). Les remplacer quand même ?`)) return;
+    && !confirm(`Ce téléphone a des circuits plus récents pour le wagon ${d.s} (${quand(w.meta.carteMaj)}) que ce QR code (${quand(t)}). Les remplacer quand même ?`)) return;
   if (!w) w = m[d.s] = { meta: {}, at: Date.now(), saves: [] };
   const mt = w.meta = w.meta || {};
   if (d.f) mt.ferme = d.f;
@@ -166,6 +166,6 @@ function appliquerQr(d) {
   memSave(m);
   renderMemo();
   const nb = Object.keys(d.k).length;
-  alert(`Wagon ${d.s}${d.f ? ' (' + d.f + ')' : ''} : ${nb} fil${nb > 1 ? 's' : ''} de circuit récupéré${nb > 1 ? 's' : ''}.`
+  alert(`Wagon ${d.s}${d.f ? ' (' + d.f + ')' : ''} : ${nb} circuit${nb > 1 ? 's' : ''} récupéré${nb > 1 ? 's' : ''}.`
     + (w.saves.length ? ' Touche « Ouvrir » sur ce wagon pour voir la carte.' : ' Ouvre maintenant la sauvegarde .ims de ce wagon pour voir les réglages et les plots sur la carte.'));
 }

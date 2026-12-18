@@ -212,7 +212,7 @@ async function exportPdf() {
     const image = (r, x, y, w, h) => {
       if (r) { doc.addImage(r.url, 'JPEG', x, y, w, h); doc.setDrawColor(150); doc.rect(x, y, w, h); ko += r.ko; }
       else { doc.setDrawColor(180); doc.setFillColor(242); doc.rect(x, y, w, h, 'FD'); doc.setFontSize(12); doc.setTextColor(120);
-        doc.text('Fil pas encore dessiné sur la carte', x + w / 2, y + h / 2, { align: 'center' }); doc.setTextColor(0); }
+        doc.text('Circuit pas encore dessiné sur la carte', x + w / 2, y + h / 2, { align: 'center' }); doc.setTextColor(0); }
     };
     const lotsDe = n => lots.filter(l => l.circuit === n).sort((a, b) => a.debut - b.debut);
 
@@ -237,7 +237,7 @@ async function exportPdf() {
       doc.text(`${pl.length} plots · ${fr(longueurEnregistree(pl))} m${nl ? ' · ' + nl + ' plots Lot' : ''}${lotsDe(n).length ? ' · lots ' + lotsDe(n).map(l => l.n).join(', ') : ''}`, x + 6 + lw + 3, y);
     });
     doc.setFontSize(8); doc.setTextColor(110);
-    doc.text("Distances enregistrées dans le wagon. Position des plots sur la carte calculée le long du fil dessiné : repère indicatif, à confirmer sur place.", M, PH - 8);
+    doc.text("Distances enregistrées dans le wagon. Position des plots sur la carte calculée le long du circuit dessiné : repère indicatif, à confirmer sur place.", M, PH - 8);
     doc.setTextColor(0);
 
     // une page par circuit + son tableau
@@ -307,7 +307,7 @@ async function exportPdf() {
     if (Object.keys(qrDonnees(serial).k).length) {
       const tx = await qrTextes(serial);
       doc.addPage('a4', 'landscape');
-      titre("QR code pour l'appli", "À scanner avec l'appli OptiWagon du téléphone (page d'accueil, « Scanner le QR code d'un wagon »). Il donne la ferme, le nom des circuits et les fils.");
+      titre("QR code pour l'appli", "À scanner avec l'appli OptiWagon du téléphone (page d'accueil, « Scanner le QR code d'un wagon »). Il donne la ferme, le nom des circuits et leur tracé.");
       const c = Math.min(120, (PW - 2 * M - (tx.length - 1) * 10) / tx.length);
       tx.forEach((t, i) => {
         const x = M + i * (c + 10);
@@ -315,7 +315,7 @@ async function exportPdf() {
         if (tx.length > 1) { doc.setFontSize(12); doc.text(`${i + 1} / ${tx.length}`, x + c / 2, M + 30 + c, { align: 'center' }); }
       });
       doc.setFontSize(9); doc.setTextColor(110);
-      doc.text('Fils du ' + new Date(qrDonnees(serial).t * 60000).toLocaleDateString('fr-FR') + '. Les réglages viennent de la sauvegarde .ims du wagon, lue sur place.', M, M + 40 + c);
+      doc.text('Circuits dessinés le ' + new Date(qrDonnees(serial).t * 60000).toLocaleDateString('fr-FR') + '. Les réglages viennent de la sauvegarde .ims du wagon, lue sur place.', M, M + 40 + c);
       doc.setTextColor(0);
     }
 
