@@ -461,6 +461,9 @@ function carteReset() {
   stopGps(); carteFond = null; edition = false; dejaCadre = ''; popupOuvert = null; dernierSuivant = null; annul = [];
 }
 
+// Téléphone : carte en lecture seule ; le tracé et le PDF se font sur PC
+if (!peutEditer) $('btnPdf').classList.add('hidden');
+
 $('vTab').onclick = () => { vue = 'table'; edition = false; render(); };
 $('vLots').onclick = () => { vue = 'lots'; edition = false; render(); };
 $('vCarte').onclick = () => { vue = 'carte'; render(); $('vCarte').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
