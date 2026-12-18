@@ -239,3 +239,10 @@ body.nfc-on main { padding-bottom:80px; }
   body:not(.info-ouverte) .info { display:none; }
   table.lots td, table.lots th { padding:6px 4px; }
 }
+
+/* liens entre version web et appli */
+.liens { margin-top:20px; display:flex; align-items:center; justify-content:space-between; gap:14px; color:var(--gris); font-size:14px; padding:12px 16px; border-top:1px solid #dde2ee; }
+.liens a { color:var(--bleu); font-weight:bold; }
+.liens .url { color:var(--bleu); font-weight:bold; word-break:break-all; }
+.liens img { width:96px; height:96px; flex:none; }
+.liens button { background:var(--clair); color:var(--bleu); flex:none; }

@@ -206,3 +206,24 @@ function appliquerQr(d) {
   alert(`Wagon ${d.s}${d.f ? ' (' + d.f + ')' : ''} : ${nb} circuit${nb > 1 ? 's' : ''} récupéré${nb > 1 ? 's' : ''}.`
     + (w.saves.length ? ' Touche « Ouvrir » sur ce wagon pour voir la carte.' : ' Ouvre maintenant la sauvegarde .ims de ce wagon pour voir les réglages et les plots sur la carte.'));
 }
+
+// ---------- accueil : lien vers l'autre version ----------
+const URL_WEB = 'https://svtzswjkyz-droid.github.io/Wagon/';
+const URL_APK = 'https://github.com/svtzswjkyz-droid/Wagon/releases/download/apk/OptiWagon.apk';
+(function liens() {
+  const box = document.getElementById('liens');
+  if (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) {
+    // appli Android : adresse de la version PC, à s'envoyer
+    box.innerHTML = `<div><b>Version PC</b> (dessin des circuits, PDF) : <span class="url">${URL_WEB.replace('https://', '')}</span></div>
+      <button id="lienEnv">Envoyer le lien</button>`;
+    document.getElementById('lienEnv').onclick = () => {
+      const S = Capacitor.Plugins.Share;
+      if (S) S.share({ title: 'OptiWagon version PC', url: URL_WEB }).catch(() => {});
+    };
+  } else {
+    // site : téléchargement de l'appli Android (QR code sur PC pour le faire depuis le téléphone)
+    box.innerHTML = `<div><b>Appli Android</b> (scan NFC, tour guidé) : <a href="${URL_APK}">télécharger l'APK</a>
+      ${peutEditer ? '<br><small>ou scanne ce code avec le téléphone</small>' : ''}</div>
+      ${peutEditer ? `<img src="${qrImage(URL_APK, 240)}" alt="QR code de téléchargement de l'appli">` : ''}`;
+  }
+})();
