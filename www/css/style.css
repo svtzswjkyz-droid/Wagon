@@ -213,3 +213,12 @@ details.sauv p { font-size:13px; color:var(--gris); margin:8px 0 10px; }
 details.sauv button, details.sauv label.btn { background:var(--clair); color:var(--bleu); margin:0 6px 4px 0; display:inline-block; }
 #cMsg.hidden { display:none; }
 @media (hover:none) { .glisse { display:none; } }
+
+/* bannière scan NFC actif */
+#nfcBan { position:fixed; left:0; right:0; bottom:0; z-index:2500; display:flex; align-items:center; gap:12px; background:#1e8449; color:#fff; padding:12px 16px; padding-bottom:max(12px, env(safe-area-inset-bottom)); font-size:16px; font-weight:bold; box-shadow:0 -2px 8px rgba(0,0,0,.25); }
+#nfcBan.hidden { display:none; }
+#nfcBan #nfcBanTxt { flex:1; }
+#nfcBan button { background:#fff; color:#1e8449; min-height:44px; padding:8px 16px; font-size:15px; }
+#nfcBan .pulse { width:14px; height:14px; border-radius:50%; background:#fff; flex:none; animation:nfcpulse 1.2s infinite; }
+@keyframes nfcpulse { 0% { box-shadow:0 0 0 0 rgba(255,255,255,.8); } 100% { box-shadow:0 0 0 14px rgba(255,255,255,0); } }
+body.nfc-on main { padding-bottom:80px; }

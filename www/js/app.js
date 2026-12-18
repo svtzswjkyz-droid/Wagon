@@ -641,15 +641,20 @@ function beep(kind) {
 let nfcCtrl = null, nfcEcoute = null;
 const nfcNatif = natif && Capacitor.Plugins.NfcUid;
 if (nfcNatif || 'NDEFReader' in window) document.getElementById('btnScan').classList.remove('hidden');
-function badgeLu(sn) { document.getElementById('nfc').value = sn.toUpperCase(); findBadge(); }
+function badgeLu(sn) {
+  document.getElementById('nfc').value = sn.toUpperCase(); findBadge();
+  const cle = sn.toUpperCase().split(':').slice(0, 4).join(':'), s = saves[+document.getElementById('selMain').value], vus = [];
+  if (s) for (const n in s.circuits) s.circuits[n].forEach((p, i) => { if (p.tel === cle) vus.push(`Circuit ${n} · plot ${i} · ${p.type}`); });
+  banniereBadge(vus.length ? vus.join(' / ') : 'Badge ' + cle + ' : absent de ce wagon');
+}
 document.getElementById('btnScan').onclick = async () => {
   const btn = document.getElementById('btnScan'), st = document.getElementById('scanSt');
-  const arret = () => { btn.textContent = 'Scanner NFC'; btn.classList.remove('on'); st.textContent = ''; };
+  const arret = () => { btn.textContent = 'Scanner NFC'; btn.classList.remove('on'); st.textContent = ''; banniereNfc(false); };
   if (nfcCtrl) { nfcCtrl.abort(); nfcCtrl = null; arret(); return; }
   if (nfcEcoute) { nfcEcoute.remove(); nfcEcoute = null; nfcNatif.arreter(); arret(); return; }
   // le navigateur n'autorise le son qu'après un appui : on prépare l'audio ici
   try { if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {}
-  const actif = () => { btn.textContent = 'Scan actif - arrêter'; btn.classList.add('on'); st.textContent = 'Pose le dos du téléphone sur le plot.'; };
+  const actif = () => { btn.textContent = 'Scan actif - arrêter'; btn.classList.add('on'); st.textContent = 'Pose le dos du téléphone sur le plot.'; banniereNfc(true); };
   if (nfcNatif) {
     try {
       await nfcNatif.demarrer();
@@ -670,6 +675,17 @@ document.getElementById('btnScan').onclick = async () => {
     st.textContent = err.name === 'NotAllowedError' ? 'Autorisation NFC refusée : autorise-la dans les réglages du site.' : 'Erreur NFC : ' + err.message;
   }
 };
+// Bannière visible tant que le scan NFC est actif, sur tous les écrans
+function banniereNfc(on) {
+  const b = document.getElementById('nfcBan');
+  b.classList.toggle('hidden', !on);
+  if (on) banniereBadge('Scan NFC actif : pose le téléphone sur un plot');
+  document.body.classList.toggle('nfc-on', on);
+}
+document.getElementById('nfcBanStop').onclick = () => document.getElementById('btnScan').click();
+// dernier badge lu, affiché dans la bannière
+function banniereBadge(txt) { const t = document.getElementById('nfcBanTxt'); if (t) t.textContent = txt; }
+
 // Bouton retour d'Android : revient à la liste des wagons, puis quitte l'appli
 if (natif && Capacitor.Plugins.App) Capacitor.Plugins.App.addListener('backButton', () => {
   if (!document.getElementById('zoom').classList.contains('hidden')) document.getElementById('zoom').classList.add('hidden');
