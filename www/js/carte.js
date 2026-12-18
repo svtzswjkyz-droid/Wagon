@@ -416,7 +416,9 @@ function majOutils() {
   $('cFond').value = carteFond;
   $('cFond').classList.toggle('hidden', !peutEditer && !Object.keys(plans).length);
   $('cFond').disabled = !peutEditer;
-  $('cIgn').classList.toggle('hidden', plan);
+  // coordonnées GPS : seulement sur PC, pour trouver la ferme tant qu'aucun fil n'est dessiné
+  const unFil = Object.keys(saves[+$('selMain').value].circuits).some(n => filDe(+n).length);
+  $('cIgn').classList.toggle('hidden', plan || !peutEditer || unFil);
   $('cPlanDel').classList.toggle('hidden', !plan || !peutEditer);
   const cc = cCircuit(current), fil = filDe(current);
   $('cOutils').classList.toggle('hidden', !peutEditer);
@@ -425,7 +427,6 @@ function majOutils() {
   $('cUndo').classList.toggle('hidden', !annul.length);
   $('cDecal').classList.toggle('hidden', !cc.decal);
   $('cEff').classList.toggle('hidden', !fil.length);
-  $('cGps').classList.toggle('on', !!gps);
   $('cLeg').innerHTML = Object.keys(saves[+$('selMain').value].circuits).map(Number)
     .filter(n => fondDe(n) === carteFond)
     .map(n => `<span class="${n === current ? 'on' : ''}" data-n="${n}"><i style="background:${coul(n)}"></i>${esc(cLabel(n))}</span>`).join('')
@@ -537,27 +538,12 @@ function chercher() {
 $('cGo').onclick = chercher;
 $('cQ').onkeydown = e => { if (e.key === 'Enter') chercher(); };
 
-// Position du téléphone (point bleu), utile pour se repérer pendant le tour
+// Ancien suivi de position (bouton retiré) : arrêt propre si besoin
 function stopGps() {
   if (gps !== null) navigator.geolocation.clearWatch(gps);
   gps = null; gpsVu = false;
   if (gpsCalque) { gpsCalque.remove(); gpsCalque = null; }
 }
-$('cGps').onclick = () => {
-  if (gps !== null) { stopGps(); majOutils(); return; }
-  if (!navigator.geolocation) { alert('Position non disponible sur cet appareil.'); return; }
-  gps = navigator.geolocation.watchPosition(p => {
-    const ll = [p.coords.latitude, p.coords.longitude];
-    if (!gpsCalque) gpsCalque = L.layerGroup().addTo(carte);
-    gpsCalque.clearLayers();
-    L.circle(ll, { radius: p.coords.accuracy, color: '#2e86de', weight: 1, fillOpacity: .12, interactive: false }).addTo(gpsCalque);
-    L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#2e86de', fillOpacity: 1, interactive: false }).addTo(gpsCalque);
-    if (!gpsVu) { gpsVu = true; carte.setView(ll, Math.max(carte.getZoom(), 18)); }
-  }, err => { alert(err.code === 1 ? 'Autorise la localisation pour ce site.' : 'Position introuvable.'); stopGps(); majOutils(); },
-  { enableHighAccuracy: true, maximumAge: 5000 });
-  majOutils();
-};
-
 // ---------- photos aériennes gardées dans l'appareil ----------
 const ZMIN_CACHE = 14;
 function tuilesZone(b) {
