@@ -246,3 +246,14 @@ body.nfc-on main { padding-bottom:80px; }
 .liens .url { color:var(--bleu); font-weight:bold; word-break:break-all; }
 .liens img { width:96px; height:96px; flex:none; }
 .liens button { background:var(--clair); color:var(--bleu); flex:none; }
+
+/* code d'accès */
+#acces { position:fixed; inset:0; z-index:5000; background:var(--bleu); display:flex; align-items:center; justify-content:center; padding:20px; }
+#acces form { background:#fff; border-radius:14px; padding:28px 24px; width:100%; max-width:340px; text-align:center; display:flex; flex-direction:column; gap:14px; }
+#acces img { width:72px; height:72px; margin:0 auto; border-radius:16px; }
+#acces h1 { margin:0; color:var(--bleu); font-size:24px; }
+#acces label { display:flex; flex-direction:column; gap:8px; text-align:left; color:var(--gris); font-size:14px; }
+#acces input { font-size:24px; padding:10px; text-align:center; letter-spacing:6px; border:2px solid var(--clair); border-radius:8px; }
+#acces button { background:var(--bleu); color:#fff; font-size:18px; padding:14px; border-radius:8px; }
+#acces p { color:var(--rouge); margin:0; min-height:1em; }
+body.verrou { overflow:hidden; }
