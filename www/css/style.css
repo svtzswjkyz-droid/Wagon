@@ -228,3 +228,14 @@ body.nfc-on main { padding-bottom:80px; }
 .envoi button:hover { box-shadow:inset 0 0 0 2px var(--bleu); }
 .envoi button b { color:var(--bleu); font-size:18px; }
 @media (max-width:700px) { .envoi { grid-template-columns:1fr; } }
+
+/* téléphone : bloc du wagon replié, tableau des lots en largeur */
+.info-resume { display:none; }
+.panel table.lots { min-width:0; }
+@media (max-width:700px) {
+  .info-resume { display:flex; width:100%; justify-content:space-between; align-items:center; gap:10px; background:#fff; color:#222; padding:12px 14px; border-radius:8px; margin-bottom:10px; font-weight:normal; font-size:14px; text-align:left; }
+  .info-resume b { color:var(--bleu); font-size:15px; }
+  .info-resume i { font-style:normal; color:var(--bleu); }
+  body:not(.info-ouverte) .info { display:none; }
+  table.lots td, table.lots th { padding:6px 4px; }
+}
