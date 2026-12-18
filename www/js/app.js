@@ -319,11 +319,12 @@ function render() {
     h += `<tr data-i="${i}"${cl ? ` class="${cl}"` : ''}><td>${i}</td><td class="lotc">${lotCase(s, current, i)}</td>`;
     for (const [k] of cols) {
       let cls = w[k] ? 'warn' : '', val = p[k] === '' ? '' : p[k];
+      const charg = k === 'type' && i > 0 && i === chargementDe(plots);
       if (old) {
         if (!o) cls = 'chg';
         else if (String(o[k]) !== String(p[k])) { cls = 'chg'; val = `<span class="old">${o[k] === '' ? '0' : o[k]}</span>${val === '' ? '0' : val}`; }
       }
-      h += `<td class="${cls}">${val}</td>`;
+      h += `<td class="${cls}">${val}${charg ? '<div class="charg">chargement cuisine</div>' : ''}</td>`;
     }
     h += `<td class="rem">${Object.values(w).join(' · ')}${old && !o ? 'Plot ajouté' : ''}</td></tr>`;
   }
@@ -475,7 +476,7 @@ function exportXlsx() {
       ['Nom du circuit : ' + cName(n), '', 'Date : ' + (s.date ? s.date.toLocaleDateString('fr-FR') : ''), '', 'Opérateur :', '', 'Wagon : ' + serial],
       ['Ferme : ' + (meta().ferme || ''), '', 'Concession : ' + (meta().conc || '')],
       hdr,
-      ...plots.map((p, i) => [i, lotCase(s, n, i).replace(/<br>/g, ' / ').replace(/<\/?b>/g, ''), p.type, p.vitesse, p.attente, p.cote, p.profil, p.lame, p.tel, Object.values(checks(p, plots, i)).join(' · ')])
+      ...plots.map((p, i) => [i, lotCase(s, n, i).replace(/<br>/g, ' / ').replace(/<\/?b>/g, ''), typeAffiche(p, plots, i), p.vitesse, p.attente, p.cote, p.profil, p.lame, p.tel, Object.values(checks(p, plots, i)).join(' · ')])
     ];
     const ws = XLSX.utils.aoa_to_sheet(rows);
     ws['!merges'] = [{ s:{ r:0, c:0 }, e:{ r:0, c:9 } }];
@@ -560,7 +561,7 @@ function renderGuide() {
   if (nx < 0) top = `<div class="next">Circuit ${current} terminé : ${pl.length} / ${pl.length} plots ✓</div>`;
   else {
     const p = pl[nx];
-    top = `<div>${esc(cLabel(current))} · ${d} / ${pl.length} vérifiés</div><div class="next">Prochain : plot ${nx} · ${esc(p.type)}</div>
+    top = `<div>${esc(cLabel(current))} · ${d} / ${pl.length} vérifiés</div><div class="next">Prochain : plot ${nx} · ${esc(typeAffiche(p, pl, nx))}</div>
       <div>${p.vitesse}${p.attente ? ' · ' + p.attente + ' s' : ''} · profil ${p.profil} · lame ${p.lame} · badge ${p.tel}</div>`;
     const ld = lotsDebut(saves[+document.getElementById('selMain').value], current, nx);
     if (ld.length) top += `<div class="next">Début du lot ${ld.join(' et ')}</div>`;

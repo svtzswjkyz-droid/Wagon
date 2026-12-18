@@ -92,8 +92,19 @@ function lireLots(lines, circuits, alertes) {
   return lots;
 }
 
+// Plot de chargement par la cuisine DeLaval. Après la station, le wagon passe en général sur deux plots
+// d'attente (parfois un autre plot avant) : celui des deux qui a la plus longue attente est le chargement.
+function chargementDe(plots) {
+  const att = [];
+  for (let i = 1; i < Math.min(plots.length, 5) && att.length < 2; i++) if (plots[i].type === 'Attente') att.push(i);
+  if (!att.length) return -1;
+  return att.reduce((a, b) => (+plots[b].attente || 0) > (+plots[a].attente || 0) ? b : a);
+}
+const typeAffiche = (p, plots, i) => p.type + (i > 0 && i === chargementDe(plots) ? ' (chargement)' : '');
+
 function checks(p, plots, i) {
   const w = {};
+  if (i === 0 && plots.length > 2 && chargementDe(plots) < 0) w.type = 'Pas de plot d\'attente de chargement juste après la station';
   if (p.type === 'Lot' && p.lame === 'Non') w.lame = 'Lot sans lame';
   if (p.type !== 'Lot' && p.lame === 'Oui') w.lame = 'Lame sur un plot qui n\'est pas un lot';
   if (p.type === 'Attente' && !p.attente) w.attente = 'Attente à 0 s';

@@ -141,10 +141,10 @@ function pdfFleches(ctx, x, P, pasPx) {
   ctx.restore();
 }
 
-function pdfEtiquette(ctx, [u, v], txt, c, lot, sta, r) {
+function pdfEtiquette(ctx, [u, v], txt, c, lot, sta, r, charg) {
   ctx.save();
-  ctx.lineWidth = lot ? 5 : 3;
-  ctx.fillStyle = c; ctx.strokeStyle = lot ? '#ffd400' : '#fff';
+  ctx.lineWidth = lot || charg ? 5 : 3;
+  ctx.fillStyle = c; ctx.strokeStyle = lot ? '#ffd400' : charg ? '#111' : '#fff';
   ctx.beginPath();
   if (lot) { const k = r + 1; ctx.roundRect ? ctx.roundRect(u - k, v - k, 2 * k, 2 * k, 5) : ctx.rect(u - k, v - k, 2 * k, 2 * k); }
   else ctx.arc(u, v, r, 0, 7);
@@ -160,7 +160,7 @@ function pdfEtiquette(ctx, [u, v], txt, c, lot, sta, r) {
 // Numéros des plots du circuit mis en avant. Quand deux plots se touchent, l'étiquette est décalée
 // sur le côté du fil avec un trait vers la vraie position.
 function pdfPlotsNumerotes(ctx, x, P) {
-  const r = 12, poses = [];
+  const r = 12, poses = [], chg = chargementDe(x.plots);
   const libre = (u, v) => poses.every(([a, b]) => Math.hypot(a - u, b - v) > 2 * r + 3);
   x.g.pos.forEach((p, i) => {
     if (!p) return;
@@ -183,7 +183,7 @@ function pdfPlotsNumerotes(ctx, x, P) {
       ctx.fillStyle = coul(x.n); ctx.beginPath(); ctx.arc(u, v, 5, 0, 7); ctx.fill(); ctx.restore();
     }
     poses.push(pos);
-    pdfEtiquette(ctx, pos, String(i), coul(x.n), estLot(x.plots[i]), i === 0, r);
+    pdfEtiquette(ctx, pos, String(i), coul(x.n), estLot(x.plots[i]), i === 0, r, i > 0 && i === chg);
   });
 }
 
@@ -253,15 +253,18 @@ async function exportPdf() {
       doc.setTextColor(60); doc.text('Plot', M + 5, PH - 8.2);
       doc.setFillColor(coul(n)); doc.setDrawColor(...PDF_ORANGE); doc.setLineWidth(0.7); doc.rect(M + 14, PH - 10.8, 3.6, 3.6, 'FD'); doc.setLineWidth(0.2);
       doc.text('Plot Lot (distribution)', M + 19.5, PH - 8.2);
-      doc.text('Flèches : sens de marche du wagon. 0 = station.', M + 55, PH - 8.2);
+      doc.setFillColor(coul(n)); doc.setDrawColor(17); doc.setLineWidth(0.7); doc.circle(M + 56, PH - 9, 1.8, 'FD'); doc.setLineWidth(0.2);
+      doc.text('Chargement cuisine', M + 59, PH - 8.2);
+      doc.text('Flèches : sens de marche du wagon. 0 = station, le wagon y revient en fin de tour.', M + 90, PH - 8.2);
       doc.setTextColor(0);
 
       doc.addPage('a4', 'landscape');
       titre(cLabel(n) + ' - réglage des plots', (mt.ferme ? mt.ferme + ' · ' : '') + 'wagon ' + serial + ' · sauvegarde du ' + dateS);
+      const chg = chargementDe(pl);
       const corps = pl.map((p, i) => {
         const l = [];
         for (const o of ls) { if (o.debut === i) l.push('Début lot ' + o.n); if (o.fin === i) l.push('Fin lot ' + o.n); }
-        return [i, p.type, l.join('\n'), p.vitesse, p.attente === '' ? '' : p.attente, p.profil, p.lame,
+        return [i, typeAffiche(p, pl, i), l.join('\n'), p.vitesse, p.attente === '' ? '' : p.attente, p.profil, p.lame,
           p.dist ? fr(p.dist * UNITE_M, 2) : '', p.tel, Object.values(checks(p, pl, i)).join(' · ')];
       });
       doc.autoTable({
@@ -276,7 +279,8 @@ async function exportPdf() {
           if (d.section !== 'body') return;
           const p = pl[d.row.index];
           if (estLot(p)) d.cell.styles.fillColor = [255, 243, 176];
-          if (d.row.index === 0) d.cell.styles.fontStyle = 'bold';
+          if (d.row.index === 0 || d.row.index === chg) d.cell.styles.fontStyle = 'bold';
+          if (d.row.index === chg) d.cell.styles.fillColor = [214, 234, 248];
         }
       });
     }

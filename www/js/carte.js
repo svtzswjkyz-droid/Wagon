@@ -29,7 +29,8 @@ let annul = [];                 // pile d'annulation : { n, avant } (copie des d
 const $ = id => document.getElementById(id);
 
 // ---------- données de carte du wagon ----------
-// carte[n] = { fond, fil:[[lat,lng] ou [lat,lng,1] si angle vif], boucle:bool, decal:m }
+// carte[n] = { fond, fil:[[lat,lng] ou [lat,lng,1] si angle vif], decal:m }
+// Le wagon revient toujours à la station : le fil est toujours une boucle (le dernier point rejoint le premier).
 // decal = position de la station (plot 0) le long du fil, en mètres depuis le premier point.
 function cData() { return meta().carte || {}; }
 function cCircuit(n) { return cData()[n] || {}; }
@@ -118,13 +119,18 @@ function surCourbe(C, d) {
   return { p: [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])], dir: Math.atan2(b[1] - a[1], b[0] - a[0]) };
 }
 // Point de la courbe le plus proche de p : abscisse, écart et n° du segment entre deux points du fil
-function projeter(C, p) {
-  let best = { d: Infinity, s: 0, seg: 0 };
+// s0 (facultatif) : abscisse actuelle. L'aller et le retour du fil passent souvent tout près l'un de
+// l'autre : on garde la branche la plus proche de s0 le long du fil, sauf si l'autre est nettement plus près.
+function projeter(C, p, s0) {
+  let best = { d: Infinity, s: 0, seg: 0, sc: Infinity };
   for (let k = 1; k < C.pts.length; k++) {
     const a = C.pts[k - 1], b = C.pts[k], vx = b[0] - a[0], vy = b[1] - a[1], l2 = vx * vx + vy * vy;
     const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vy) / l2)) : 0;
     const q = [a[0] + t * vx, a[1] + t * vy], d = dist2(p, q);
-    if (d < best.d) best = { d, s: C.s[k - 1] + t * Math.sqrt(l2), seg: C.seg[k] };
+    const sk = C.s[k - 1] + t * Math.sqrt(l2);
+    let sc = d;
+    if (s0 !== undefined && C.L > 0) { const ds = Math.abs(sk - s0) % C.L; sc += 0.1 * Math.min(ds, C.L - ds); }
+    if (sc < best.sc) best = { d, s: sk, seg: C.seg[k], sc };
   }
   return best;
 }
@@ -143,7 +149,7 @@ function geometrie(n, plots, fond) {
   fond = fond || fondDe(n);
   const fil = filDe(n), c = cCircuit(n);
   const R = repere(fond, fil[0] || [0, 0]);
-  const C = courbe(fil.map(R.xy), fil.map(x => !!x[2]), !!c.boucle);
+  const C = courbe(fil.map(R.xy), fil.map(x => !!x[2]), true);
   const D = cumul(plots), tot = longueurEnregistree(plots);
   // sur un plan sans échelle, le circuit enregistré est étiré sur toute la longueur du fil
   const ref = C.ferme ? tot : D[D.length - 1];
@@ -249,7 +255,7 @@ function infosPlot(n, i) {
   const fait = doneSet(n).has(i);
   const lots = (saves[+$('selMain').value].lots || []).filter(l => l.circuit === n && l.debut <= i && i <= l.fin).map(l => l.n);
   return `<div class="bul"><b>${esc(cLabel(n))} · plot ${i}</b>
-    <div>${esc(p.type)} · ${p.vitesse}${p.attente ? ' · ' + p.attente + ' s' : ''} · profil ${p.profil} · lame ${p.lame}</div>
+    <div>${esc(typeAffiche(p, plots, i))} · ${p.vitesse}${p.attente ? ' · ' + p.attente + ' s' : ''} · profil ${p.profil} · lame ${p.lame}</div>
     ${lots.length ? `<div>Lot ${lots.join(', ')}</div>` : ''}
     <div>Badge ${p.tel}</div>${dist}
     ${w.length ? `<div class="rem">${w.map(esc).join(' · ')}</div>` : ''}
@@ -306,17 +312,16 @@ function dessiner() {
       const m = L.marker(ll, { icon: iconePoint(k, !!ll[2], k === 0), draggable: true, zIndexOffset: 3000, keyboard: false, bubblingMouseEvents: false }).addTo(calque);
       m.on('click', e => {
         if (e.originalEvent.shiftKey) { modifier(n, c => { const p = c.fil[k]; c.fil[k] = p[2] ? [p[0], p[1]] : [p[0], p[1], 1]; }); render(); }
-        else if (k === 0 && g.fil.length >= 3 && !cCircuit(n).boucle) { modifier(n, c => { c.boucle = true; }); render(); }
       });
-      m.on('contextmenu', e => { L.DomEvent.preventDefault(e.originalEvent); modifier(n, c => { c.fil.splice(k, 1); if (c.fil.length < 3) delete c.boucle; }); render(); });
+      m.on('contextmenu', e => { L.DomEvent.preventDefault(e.originalEvent); modifier(n, c => { c.fil.splice(k, 1); }); render(); });
       m.on('drag', () => apercu(n, plots, k, m.getLatLng()));
       m.on('dragend', () => { const q = m.getLatLng(); modifier(n, c => { c.fil[k] = [+q.lat.toFixed(8), +q.lng.toFixed(8), ...(c.fil[k][2] ? [1] : [])]; }); render(); });
     });
-    const done = doneSet(n);
+    const done = doneSet(n), chg = chargementDe(plots);
     g.pos.forEach((x, i) => {
       if (!x) return;
       const p = plots[i];
-      const cl = [cur ? 'cur' : 'autre', estLot(p) ? 'lot' : '', i === 0 ? 'sta' : '', done.has(i) ? 'ok' : '', cur && i === nx ? 'next' : ''].join(' ');
+      const cl = [cur ? 'cur' : 'autre', estLot(p) ? 'lot' : '', i === 0 ? 'sta' : '', i > 0 && i === chg ? 'charg' : '', done.has(i) ? 'ok' : '', cur && i === nx ? 'next' : ''].join(' ');
       const m = L.marker(x.ll, { icon: icone(n, i, cl, !cur), draggable: cur && edition, zIndexOffset: cur ? (i === nx ? 2000 : 1000) : 0, keyboard: false }).addTo(calque);
       marqueurs[n + '/' + i] = m;
       m.on('click', () => ouvrirBulle(m, n, i));
@@ -342,7 +347,7 @@ function apercu(n, plots, k, q) {
   const fil = filDe(n).map(x => x.slice());
   fil[k] = [q.lat, q.lng, ...(fil[k][2] ? [1] : [])];
   const c = cCircuit(n), R = repere(carteFond, fil[0]);
-  const C = courbe(fil.map(R.xy), fil.map(x => !!x[2]), !!c.boucle);
+  const C = courbe(fil.map(R.xy), fil.map(x => !!x[2]), true);
   if (apercuLigne) apercuLigne.remove();
   apercuLigne = L.polyline(C.pts.map(R.ll), { color: '#fff', weight: 2, dashArray: '4 4', interactive: false }).addTo(calque);
 }
@@ -352,7 +357,7 @@ function apercu(n, plots, k, q) {
 function recaler(n, plots, i, latlng, vif) {
   const g = geometrie(n, plots, carteFond);
   if (g.C.L <= 0) return;
-  const pr = projeter(g.C, g.R.xy([latlng.lat, latlng.lng]));
+  const pr = projeter(g.C, g.R.xy([latlng.lat, latlng.lng]), g.pos[i] ? g.pos[i].s : undefined);
   let decal = pr.s / g.k - g.D[i];
   if (g.C.ferme) { const T = g.C.L / g.k; decal = ((decal % T) + T) % T; }
   if (vif) {
@@ -375,15 +380,13 @@ function majMessage(s, g) {
   const tot = longueurEnregistree(plots), plan = estPlan(carteFond);
   const m = v => v.toFixed(1).replace('.', ',') + ' m';
   let msg = '';
-  if (g && g.C.L > 0 && !plan) msg = `Fil dessiné : ${m(g.C.L)}${g.C.ferme ? ' (boucle)' : ''} · circuit enregistré : ${m(tot)}.`;
-  const hors = g ? g.pos.map((x, i) => x ? -1 : i).filter(i => i >= 0) : [];
-  if (g && g.fil.length > 1 && hors.length) {
-    const avant = hors.filter(i => (g.decal + g.D[i]) < 0).length;
-    msg += ` ${hors.length} plot${hors.length > 1 ? 's' : ''} hors du fil`
-      + (avant ? ' : la station est avant le début du fil, glisse un plot ou rallonge le fil' : plan ? '.' : ` : fil trop court d'environ ${Math.max(1, Math.round((g.decal + g.D[hors[hors.length - 1]]) - g.C.L / g.k))} m.`);
+  if (g && g.C.L > 0 && !plan) {
+    const e = g.C.L - tot;
+    msg = `Fil dessiné : ${m(g.C.L)} · circuit enregistré (retour à la station compris) : ${m(tot)}`
+      + (Math.abs(e) < 0.05 ? '.' : ` · fil ${e > 0 ? 'trop long' : 'trop court'} de ${m(Math.abs(e))}.`);
   }
   if (edition) msg = (g && g.fil.length ? '' : 'Pars de la station : ')
-    + 'clic = point du fil dans le sens du wagon, Maj+clic = angle vif, clic sur le fil = point inséré, clic droit sur un point = supprimé, clic sur le premier point = boucle. Glisse un plot pour recaler tout le circuit. Ctrl+Z annule. ' + msg;
+    + 'clic = point du fil dans le sens du wagon, Maj+clic = angle vif, clic sur le fil = point inséré, clic droit sur un point = supprimé. Le fil se referme tout seul sur la station. Glisse un plot pour recaler tout le circuit. Ctrl+Z annule. ' + msg;
   else if (!g || g.fil.length < 2) msg = peutEditer
     ? (plan ? 'Touche « Dessiner le fil » pour dessiner le parcours du wagon sur le plan.' : 'Colle les coordonnées GPS de la ferme, zoome sur la station puis « Dessiner le fil ».')
     : 'Le fil de ce circuit n\'est pas encore dessiné. Il se dessine sur ordinateur, dans la version web.';
@@ -420,15 +423,13 @@ function majOutils() {
   $('cEdit').classList.toggle('on', edition);
   $('cEdit').textContent = edition ? 'Fini' : (fil.length ? 'Modifier le fil' : 'Dessiner le fil');
   $('cUndo').classList.toggle('hidden', !annul.length);
-  $('cBoucle').classList.toggle('hidden', !edition || fil.length < 3);
-  $('cBoucle').textContent = cc.boucle ? 'Ouvrir la boucle' : 'Fermer la boucle';
   $('cDecal').classList.toggle('hidden', !cc.decal);
   $('cEff').classList.toggle('hidden', !fil.length);
   $('cGps').classList.toggle('on', !!gps);
   $('cLeg').innerHTML = Object.keys(saves[+$('selMain').value].circuits).map(Number)
     .filter(n => fondDe(n) === carteFond)
     .map(n => `<span class="${n === current ? 'on' : ''}" data-n="${n}"><i style="background:${coul(n)}"></i>${esc(cLabel(n))}</span>`).join('')
-    + '<span class="lg-lot"><i></i>Plot Lot</span>';
+    + '<span class="lg-lot"><i></i>Plot Lot</span><span class="lg-charg"><i></i>Chargement cuisine</span>';
   $('cLeg').querySelectorAll('[data-n]').forEach(x => x.onclick = () => { current = +x.dataset.n; render(); });
 }
 
@@ -464,7 +465,6 @@ $('vLots').onclick = () => { vue = 'lots'; edition = false; render(); };
 $('vCarte').onclick = () => { vue = 'carte'; render(); $('vCarte').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
 $('cEdit').onclick = () => { modeEdition(!edition); render(); };
 $('cUndo').onclick = annuler;
-$('cBoucle').onclick = () => { modifier(current, c => { if (c.boucle) delete c.boucle; else c.boucle = true; }); render(); };
 $('cDecal').onclick = () => { modifier(current, c => { delete c.decal; }); render(); };
 $('cEff').onclick = () => {
   if (!confirm('Effacer le fil du circuit ' + current + ' ? (Ctrl+Z pour revenir en arrière)')) return;

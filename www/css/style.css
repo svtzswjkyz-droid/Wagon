@@ -160,3 +160,7 @@ input.meta { font-size:15px; padding:5px 7px; border:1px solid #c5cce0; border-r
 .plz .pl.ok::after { display:none; }
 .plz:hover .pl { transform:scale(1.4); }
 #cLeg .lg-lot { cursor:default; } #cLeg .lg-lot i { border-radius:3px; background:#888; border:3px solid #ffd400; box-sizing:border-box; }
+
+.plz .pl.charg { border:3px solid #111 !important; width:15px !important; height:15px !important; }
+#cLeg .lg-charg { cursor:default; } #cLeg .lg-charg i { background:#888; border:3px solid #111; box-sizing:border-box; }
+td .charg { font-size:11px; color:#1f3fa6; font-weight:bold; }
