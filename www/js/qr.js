@@ -6,6 +6,7 @@
 // (deflate) puis écrit en base64url. Un wagon avec beaucoup de fils donne plusieurs QR codes.
 
 const QR_TAILLE = 650;          // caractères par QR code : reste lisible imprimé ou à l'écran
+const QR_MAX = 4;               // au-delà, on passe par le fichier
 
 const b64url = u8 => btoa(String.fromCharCode(...u8)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const deB64url = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -52,11 +53,18 @@ function qrImage(texte, px) {
 }
 
 // ---------- PC : envoyer le wagon au téléphone, au choix QR code ou fichier ----------
-function choixEnvoi() {
+async function choixEnvoi() {
   const box = document.getElementById('qrBox'), nbQr = Object.keys(qrDonnees(serial).k).length;
+  const nbCodes = (await qrTextes(serial)).length;
+  // trop de circuits pour 4 QR codes : directement le fichier
+  if (nbCodes > QR_MAX) {
+    alert(`Ce wagon a trop de circuits dessinés pour passer par QR code (il en faudrait ${nbCodes}). Je crée le fichier du wagon : envoie-le sur le téléphone par mail ou WhatsApp et ouvre-le dans l'appli.`);
+    fichierWagon(serial);
+    return;
+  }
   box.innerHTML = `<div class="qrin"><h2>Envoyer le wagon ${esc(serial)} au téléphone</h2>
     <div class="envoi">
-      <button id="evQr"><b>QR code</b><span>À scanner avec l'appli. Contient la ferme, le nom des circuits et les circuits dessinés. Rien à envoyer, peut s'imprimer et se coller sur le wagon.</span></button>
+      <button id="evQr"><b>QR code${nbCodes > 1 ? ` (${nbCodes} codes)` : ''}</b><span>À scanner avec l'appli. Contient la ferme, le nom des circuits et les circuits dessinés. Rien à envoyer, peut s'imprimer et se coller sur le wagon.</span></button>
       <button id="evFic"><b>Fichier</b><span>Un fichier à t'envoyer par mail ou WhatsApp, à ouvrir dans l'appli (« Fichier de sauvegarde », « Ouvrir un fichier »). Contient tout le wagon : réglages, circuits dessinés, photo de la plaque.</span></button>
     </div>
     <div class="qrb"><button id="qrClose">Fermer</button></div></div>`;
