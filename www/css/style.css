@@ -222,3 +222,9 @@ details.sauv button, details.sauv label.btn { background:var(--clair); color:var
 #nfcBan .pulse { width:14px; height:14px; border-radius:50%; background:#fff; flex:none; animation:nfcpulse 1.2s infinite; }
 @keyframes nfcpulse { 0% { box-shadow:0 0 0 0 rgba(255,255,255,.8); } 100% { box-shadow:0 0 0 14px rgba(255,255,255,0); } }
 body.nfc-on main { padding-bottom:80px; }
+
+.envoi { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:14px 0; }
+.envoi button { display:flex; flex-direction:column; gap:8px; text-align:left; background:#f4f6fa; color:#222; padding:16px; border-radius:10px; box-shadow:inset 0 0 0 2px var(--clair); font-weight:normal; font-size:14px; }
+.envoi button:hover { box-shadow:inset 0 0 0 2px var(--bleu); }
+.envoi button b { color:var(--bleu); font-size:18px; }
+@media (max-width:700px) { .envoi { grid-template-columns:1fr; } }

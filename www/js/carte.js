@@ -462,7 +462,7 @@ function carteReset() {
 if (!peutEditer) $('btnPdf').classList.add('hidden');
 // QR code : on le crée sur PC, on le scanne sur le téléphone
 $(peutEditer ? 'btnQr' : 'btnQrScan').classList.remove('hidden');
-$('btnQr').onclick = () => montrerQr();
+$('btnQr').onclick = () => choixEnvoi();
 $('btnQrScan').onclick = e => { e.stopPropagation(); scannerQr(); };
 
 $('vTab').onclick = () => { vue = 'table'; edition = false; render(); };

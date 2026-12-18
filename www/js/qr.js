@@ -51,6 +51,35 @@ function qrImage(texte, px) {
   return cv.toDataURL('image/png');
 }
 
+// ---------- PC : envoyer le wagon au téléphone, au choix QR code ou fichier ----------
+function choixEnvoi() {
+  const box = document.getElementById('qrBox'), nbQr = Object.keys(qrDonnees(serial).k).length;
+  box.innerHTML = `<div class="qrin"><h2>Envoyer le wagon ${esc(serial)} au téléphone</h2>
+    <div class="envoi">
+      <button id="evQr"><b>QR code</b><span>À scanner avec l'appli. Contient la ferme, le nom des circuits et les circuits dessinés. Rien à envoyer, peut s'imprimer et se coller sur le wagon.</span></button>
+      <button id="evFic"><b>Fichier</b><span>Un fichier à t'envoyer par mail ou WhatsApp, à ouvrir dans l'appli (« Fichier de sauvegarde », « Ouvrir un fichier »). Contient tout le wagon : réglages, circuits dessinés, photo de la plaque.</span></button>
+    </div>
+    <div class="qrb"><button id="qrClose">Fermer</button></div></div>`;
+  box.classList.remove('hidden');
+  document.getElementById('qrClose').onclick = () => box.classList.add('hidden');
+  document.getElementById('evQr').onclick = () => {
+    if (!nbQr && !confirm('Aucun circuit n\'est encore dessiné sur la photo aérienne : le QR code ne donnera que la ferme et le nom des circuits. Continuer ?')) return;
+    montrerQr();
+  };
+  document.getElementById('evFic').onclick = () => { box.classList.add('hidden'); fichierWagon(serial); };
+}
+// Fichier de sauvegarde d'un seul wagon, au même format que la sauvegarde complète
+async function fichierWagon(id) {
+  const m = memLoad(), w = m[id];
+  if (!w) return;
+  const plans = {}, tous = plansAll();
+  for (const p in (w.meta && w.meta.plans) || {}) if (tous[p]) plans[p] = tous[p];
+  const data = { app: 'optiwagon', v: 2, date: Date.now(), wagons: { [id]: w }, coches: {}, plans };
+  const fe = ((w.meta && w.meta.ferme) || '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim();
+  const d = new Date().toISOString().slice(0, 10);
+  await enregistrer(`Wagon ${fe ? fe + ' ' : ''}${id} ${d}.json`, new Blob([JSON.stringify(data)], { type: 'application/json' }));
+}
+
 // ---------- PC : fenêtre avec le ou les QR codes du wagon ----------
 async function montrerQr() {
   const tx = await qrTextes(serial), mt = meta();
