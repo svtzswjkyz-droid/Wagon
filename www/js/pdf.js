@@ -222,8 +222,11 @@ async function exportPdf() {
         'Document du ' + new Date().toLocaleDateString('fr-FR')].filter(Boolean).join('   ·   '));
     const fonds = [...new Set(nums.map(n => fondDe(n)))];
     const fondPrincipal = fonds.includes('ign') ? 'ign' : fonds[0];
-    const vueH = 140;
-    image(await pdfCarte(fondPrincipal, nums.filter(n => fondDe(n) === fondPrincipal), null, 2400, Math.round(2400 * vueH / (PW - 2 * M))), M, M + 16, PW - 2 * M, vueH);
+    // carte seulement si elle est demandée pour ce wagon et qu'au moins un circuit est dessiné
+    const avecCarte = !mt.sansCarte;
+    const dessine = n => avecCarte && filDe(n).length > 1;
+    const vueH = nums.some(dessine) ? 140 : 0;
+    if (vueH) image(await pdfCarte(fondPrincipal, nums.filter(n => fondDe(n) === fondPrincipal), null, 2400, Math.round(2400 * vueH / (PW - 2 * M))), M, M + 16, PW - 2 * M, vueH);
     let y = M + 16 + vueH + 7;
     doc.setFontSize(10);
     nums.forEach((n, k) => {
@@ -237,26 +240,28 @@ async function exportPdf() {
       doc.text(`${pl.length} plots · ${fr(longueurEnregistree(pl))} m${nl ? ' · ' + nl + ' plots Lot' : ''}${lotsDe(n).length ? ' · lots ' + lotsDe(n).map(l => l.n).join(', ') : ''}`, x + 6 + lw + 3, y);
     });
     doc.setFontSize(8); doc.setTextColor(110);
-    doc.text("Distances enregistrées dans le wagon. Position des plots sur la carte calculée le long du circuit dessiné : repère indicatif, à confirmer sur place.", M, PH - 8);
+    if (vueH) doc.text("Distances enregistrées dans le wagon. Position des plots sur la carte calculée le long du circuit dessiné : repère indicatif, à confirmer sur place.", M, PH - 8);
     doc.setTextColor(0);
 
     // une page par circuit + son tableau
     for (const n of nums) {
       const pl = s.circuits[n], ls = lotsDe(n);
-      doc.addPage('a4', 'landscape');
-      titre(cLabel(n), `${pl.length} plots · circuit enregistré ${fr(longueurEnregistree(pl))} m · ${pl.filter(estLot).length} plots Lot`
-        + (ls.length ? ' · ' + ls.map(l => `lot ${l.n} : plots ${l.debut} à ${l.fin}`).join(', ') : ''));
-      const h = PH - M - 16 - 12;
-      image(await pdfCarte(fondDe(n), nums.filter(k => fondDe(k) === fondDe(n)), n, 2400, Math.round(2400 * h / (PW - 2 * M))), M, M + 16, PW - 2 * M, h);
-      doc.setFontSize(8);
-      doc.setFillColor(coul(n)); doc.circle(M + 2, PH - 9, 1.8, 'F');
-      doc.setTextColor(60); doc.text('Plot', M + 5, PH - 8.2);
-      doc.setFillColor(coul(n)); doc.setDrawColor(...PDF_ORANGE); doc.setLineWidth(0.7); doc.rect(M + 14, PH - 10.8, 3.6, 3.6, 'FD'); doc.setLineWidth(0.2);
-      doc.text('Plot Lot (distribution)', M + 19.5, PH - 8.2);
-      doc.setFillColor(coul(n)); doc.setDrawColor(17); doc.setLineWidth(0.7); doc.circle(M + 56, PH - 9, 1.8, 'FD'); doc.setLineWidth(0.2);
-      doc.text('Chargement cuisine', M + 59, PH - 8.2);
-      doc.text('Flèches : sens de marche du wagon. 0 = station, le wagon y revient en fin de tour.', M + 90, PH - 8.2);
-      doc.setTextColor(0);
+      if (dessine(n)) {
+        doc.addPage('a4', 'landscape');
+        titre(cLabel(n), `${pl.length} plots · circuit enregistré ${fr(longueurEnregistree(pl))} m · ${pl.filter(estLot).length} plots Lot`
+          + (ls.length ? ' · ' + ls.map(l => `lot ${l.n} : plots ${l.debut} à ${l.fin}`).join(', ') : ''));
+        const h = PH - M - 16 - 12;
+        image(await pdfCarte(fondDe(n), nums.filter(k => fondDe(k) === fondDe(n)), n, 2400, Math.round(2400 * h / (PW - 2 * M))), M, M + 16, PW - 2 * M, h);
+        doc.setFontSize(8);
+        doc.setFillColor(coul(n)); doc.circle(M + 2, PH - 9, 1.8, 'F');
+        doc.setTextColor(60); doc.text('Plot', M + 5, PH - 8.2);
+        doc.setFillColor(coul(n)); doc.setDrawColor(...PDF_ORANGE); doc.setLineWidth(0.7); doc.rect(M + 14, PH - 10.8, 3.6, 3.6, 'FD'); doc.setLineWidth(0.2);
+        doc.text('Plot Lot (distribution)', M + 19.5, PH - 8.2);
+        doc.setFillColor(coul(n)); doc.setDrawColor(17); doc.setLineWidth(0.7); doc.circle(M + 56, PH - 9, 1.8, 'FD'); doc.setLineWidth(0.2);
+        doc.text('Chargement cuisine', M + 59, PH - 8.2);
+        doc.text('Flèches : sens de marche du wagon. 0 = station, le wagon y revient en fin de tour.', M + 90, PH - 8.2);
+        doc.setTextColor(0);
+      }
 
       doc.addPage('a4', 'landscape');
       titre(cLabel(n) + ' - réglage des plots', (mt.ferme ? mt.ferme + ' · ' : '') + 'wagon ' + serial + ' · sauvegarde du ' + dateS);
@@ -305,7 +310,7 @@ async function exportPdf() {
 
     // QR code pour l'appli du téléphone (fils dessinés sur la photo aérienne)
     const txQr = Object.keys(qrDonnees(serial).k).length ? await qrTextes(serial) : [];
-    if (txQr.length && txQr.length <= QR_MAX) {
+    if (avecCarte && txQr.length && txQr.length <= QR_MAX) {
       const tx = txQr;
       doc.addPage('a4', 'landscape');
       titre("QR code pour l'appli", "À scanner avec l'appli OptiWagon du téléphone (page d'accueil, « Scanner le QR code d'un wagon »). Il donne la ferme, le nom des circuits et leur tracé.");

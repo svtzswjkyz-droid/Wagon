@@ -434,6 +434,9 @@ function majOutils() {
 // Appelé à la fin de chaque render() de app.js
 function carteRendu() {
   const masque = !!(saves[+$('selMain').value].bloques || {})[current];
+  const avecCarte = !meta().sansCarte;
+  $('vCarte').classList.toggle('hidden', !avecCarte);
+  if (!avecCarte && vue === 'carte') vue = 'table';
   const voirCarte = vue === 'carte' && !masque;
   $('vTab').classList.toggle('on', vue === 'table');
   $('vLots').classList.toggle('on', vue === 'lots');

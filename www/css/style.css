@@ -264,3 +264,7 @@ body.attente header, body.attente main { visibility:hidden; }
 .compte b { color:var(--bleu); }
 .compte button { background:none; color:var(--gris); font-weight:normal; font-size:13px; text-decoration:underline; padding:4px; }
 body.verrou { overflow:hidden; }
+
+.cloud { color:var(--gris); font-size:12px; text-align:center; margin:6px 0 0; }
+.info .chk { display:flex; align-items:center; gap:6px; cursor:pointer; }
+.info .chk input { width:18px; height:18px; }

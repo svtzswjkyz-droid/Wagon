@@ -94,6 +94,7 @@ function openWagon() {
   document.getElementById('serial').textContent = serial;
   document.getElementById('mFerme').value = meta().ferme || '';
   document.getElementById('mConc').value = meta().conc || '';
+  document.getElementById('mCarte').checked = !meta().sansCarte;
   showPlaque();
   document.getElementById('btnHome').classList.remove('hidden');
   document.body.classList.remove('accueil');
@@ -177,6 +178,8 @@ const cName = n => ((meta().circuits || {})[n] || '').trim();
 const cLabel = n => 'Circuit ' + n + (cName(n) ? ' - ' + cName(n) : '');
 document.getElementById('mFerme').onchange = e => setMeta(x => x.ferme = e.target.value.trim());
 document.getElementById('mConc').onchange = e => setMeta(x => x.conc = e.target.value.trim());
+// Carte des circuits : décochée, plus d'onglet Carte ni de cartes dans le PDF
+document.getElementById('mCarte').onchange = e => { setMeta(x => { if (e.target.checked) delete x.sansCarte; else x.sansCarte = true; }); render(); };
 
 // Photo de la plaque signalétique : réduite (1200 px, JPEG) pour tenir dans la mémoire du navigateur
 function showPlaque() {
@@ -414,69 +417,25 @@ function addLotsSheet(wb, s) {
   XLSX.utils.book_append_sheet(wb, ws, 'Lots');
 }
 
-// Onglets "Recherche" + "Tous les plots" : on colle l'UID lu par l'appli NFC, Excel retrouve le plot.
+// Onglet "Tous les plots" : tous les circuits à la suite, plus l'onglet des lots
 function addSearchSheets(wb, s) {
   const F = { name:'Arial', sz:10 };
   const thin = { style:'thin', color:{ rgb:'808080' } };
   const border = { top:thin, bottom:thin, left:thin, right:thin };
   const head = { font:{ ...F, bold:true, color:{ rgb:'FFFFFF' } }, fill:{ fgColor:{ rgb:'1F3FA6' } }, alignment:{ horizontal:'center' }, border };
   const cell = { font:F, alignment:{ horizontal:'center' }, border };
-
-  // table complète
-  const rows = [['Clé','Badge','Circuit','Plot','Type de plot','Vitesse',"Temps d'attente (s)",'Profil de sécurité','Activation lame','Rang']];
+  const rows = [['Badge','Circuit','Plot','Type de plot','Vitesse',"Temps d'attente (s)",'Profil de sécurité','Activation lame']];
   for (const n of Object.keys(s.circuits).map(Number).sort((a, b) => a - b))
-    s.circuits[n].forEach((p, i) => rows.push([p.tel.replace(/:/g, ''), p.tel, cLabel(n), i, p.type, p.vitesse, p.attente, p.profil, p.lame, null]));
-  const last = rows.length;
+    s.circuits[n].forEach((p, i) => rows.push([p.tel, cLabel(n), i, typeAffiche(p, s.circuits[n], i), p.vitesse, p.attente, p.profil, p.lame]));
   const all = XLSX.utils.aoa_to_sheet(rows);
-  for (let r = 2; r <= last; r++)
-    all['J' + r] = { t:'n', f:`IF(A${r}=Recherche!$E$3,COUNTIF(A$2:A${r},Recherche!$E$3),"")` };
-  for (let r = 0; r < last; r++) for (let c = 0; c < 10; c++) {
+  for (let r = 0; r < rows.length; r++) for (let c = 0; c < 8; c++) {
     const ref = XLSX.utils.encode_cell({ r, c });
     if (!all[ref]) all[ref] = { t:'s', v:'' };
     all[ref].s = r === 0 ? head : cell;
   }
-  all['!cols'] = [{ hidden:true, wch:10 }, { wch:13 }, { wch:26 }, { wch:7 }, { wch:13 }, { wch:10 }, { wch:18 }, { wch:16 }, { wch:14 }, { hidden:true, wch:6 }];
-
-  // page de recherche
-  const S = XLSX.utils.aoa_to_sheet([
-    ['Recherche d\'un badge' + (serial ? ' - wagon ' + serial : '')],
-    [],
-    ['Colle ici le numéro lu par l\'appli NFC :', '', ''],
-    ['Résultat :'],
-    [],
-    ['Circuit','Plot','Type de plot','Vitesse',"Temps d'attente (s)",'Profil de sécurité','Activation lame']
-  ]);
-  S['!merges'] = [{ s:{ r:0, c:0 }, e:{ r:0, c:6 } }, { s:{ r:2, c:0 }, e:{ r:2, c:1 } }, { s:{ r:2, c:2 }, e:{ r:2, c:3 } }, { s:{ r:3, c:1 }, e:{ r:3, c:6 } }];
-  S['A1'].s = { font:{ name:'Arial', sz:14, bold:true } };
-  S['A3'].s = { font:{ ...F, bold:true } };
-  S['C3'] = { t:'s', v:'', s:{ font:{ name:'Arial', sz:12, bold:true }, fill:{ fgColor:{ rgb:'FFFF00' } }, border, alignment:{ horizontal:'center' } } };
-  S['D3'] = { t:'s', v:'', s:{ fill:{ fgColor:{ rgb:'FFFF00' } }, border } };
-  // clé normalisée : 8 premiers caractères hexa, sans séparateurs
-  S['E3'] = { t:'s', f:'UPPER(LEFT(SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(TRIM(C3),":","")," ",""),"-",""),8))', s:{ font:{ name:'Arial', sz:8, color:{ rgb:'FFFFFF' } } } };
-  S['A4'].s = { font:{ ...F, bold:true } };
-  const cnt = `COUNTIF('Tous les plots'!$A$2:$A$${last},$E$3)`;
-  S['B4'] = { t:'s', f:`IF(C3="","",IF(${cnt}=0,"Badge absent de ce wagon",${cnt}&" plot(s) trouvé(s)"))`, s:{ font:{ name:'Arial', sz:12, bold:true, color:{ rgb:'1E8449' } } } };
-  for (let c = 0; c < 7; c++) S[XLSX.utils.encode_cell({ r:5, c })].s = head;
-  const srcCol = ['C','D','E','F','G','H','I'];
-  for (let k = 1; k <= 12; k++) {
-    const r = 6 + k;
-    srcCol.forEach((col, c) => {
-      S[XLSX.utils.encode_cell({ r:r - 1, c })] = {
-        t:'s', f:`IFERROR(INDEX('Tous les plots'!$${col}$2:$${col}$${last},MATCH(${k},'Tous les plots'!$J$2:$J$${last},0)),"")`,
-        s: k % 2 ? cell : { ...cell, fill:{ fgColor:{ rgb:'D9E1F2' } } }
-      };
-    });
-  }
-  S['!ref'] = 'A1:G18';
-  S['!cols'] = [{ wch:26 }, { wch:8 }, { wch:13 }, { wch:10 }, { wch:18 }, { wch:16 }, { wch:14 }];
-  S['A20'] = { t:'s', v:'Avec l\'appli NFC, copie le numéro du tag (ex. 5A:61:46:14:53:01:04:E0) et colle-le dans la case jaune.', s:{ font:{ name:'Arial', sz:9, italic:true, color:{ rgb:'666666' } } } };
-  S['!ref'] = 'A1:G20';
-
-  XLSX.utils.book_append_sheet(wb, S, 'Recherche');
+  all['!cols'] = [{ wch:13 }, { wch:26 }, { wch:7 }, { wch:24 }, { wch:10 }, { wch:18 }, { wch:16 }, { wch:14 }];
   XLSX.utils.book_append_sheet(wb, all, 'Tous les plots');
   addLotsSheet(wb, s);
-  // la recherche en premier onglet
-  wb.SheetNames = ['Recherche', ...wb.SheetNames.filter(n => n !== 'Recherche')];
 }
 
 function exportXlsx() {
