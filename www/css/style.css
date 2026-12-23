@@ -302,9 +302,9 @@ body.verrou { overflow:hidden; }
 @media (max-width:700px) { .marque { flex:1; } }
 
 /* choix des colonnes du tableau */
-.colsw { position:relative; margin-left:auto; }
+.colsw { position:relative; margin-right:auto; }
 #btnCols { background:var(--clair); color:var(--bleu); }
-#colsBox { position:absolute; right:0; top:calc(100% + 6px); z-index:50; background:#fff; border-radius:10px; box-shadow:0 6px 20px rgba(0,0,0,.2); padding:10px 14px; display:flex; flex-direction:column; gap:8px; min-width:220px; }
+#colsBox { position:absolute; left:0; top:calc(100% + 6px); z-index:50; background:#fff; border-radius:10px; box-shadow:0 6px 20px rgba(0,0,0,.2); padding:10px 14px; display:flex; flex-direction:column; gap:8px; min-width:220px; }
 #colsBox.hidden { display:none; }
 #colsBox label { display:flex; align-items:center; gap:8px; font-size:15px; white-space:nowrap; }
 #colsBox input { width:20px; height:20px; }
@@ -332,3 +332,15 @@ body.verrou { overflow:hidden; }
 .panel table.lots tr[data-c] { cursor:pointer; }
 .petit-gris { color:var(--gris); font-size:13px; }
 #tabs.hidden { display:none; }
+
+/* outil Mesurer */
+.mesbox { display:flex; flex-wrap:wrap; gap:10px 18px; align-items:center; background:#fff8d6; border:1px solid #f0d860; border-radius:8px; padding:8px 12px; margin:6px 0; font-size:14px; }
+.mesbox.hidden, #mesTare.hidden { display:none; }
+.mesbox input { width:90px; padding:6px; font-size:15px; }
+.mesbox button { background:var(--bleu); color:#fff; }
+.mesbox #mesEtat button { background:none; color:var(--rouge); text-decoration:underline; font-weight:normal; }
+.mesp { width:14px; height:14px; border-radius:50%; background:#ffd400; border:2px solid #111; box-sizing:border-box; cursor:move; }
+.mesbulle { font-weight:bold; font-size:14px; }
+#cMes.on { background:#ffd400; color:#111; }
+
+.prog.gauche { justify-content:flex-start; gap:14px; flex-wrap:wrap; }

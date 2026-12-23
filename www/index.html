@@ -80,6 +80,12 @@
         <button id="cUndo" class="hidden" title="Ctrl+Z">Annuler</button>
         <button id="cDecal" class="hidden">Remettre la station au début du circuit</button>
         <button id="cEff" class="small del hidden">Effacer le circuit</button>
+        <button id="cMes">Mesurer</button>
+      </div>
+      <div id="mesBox" class="mesbox hidden">
+        <span id="mesTxt">Clique deux points sur la photo. Zoome autant que nécessaire : les points restent à leur place, et tu peux les tirer pour ajuster.</span>
+        <span id="mesTare" class="hidden">Distance réelle mesurée : <input id="mesReel" type="number" step="0.01" min="0.1" inputmode="decimal"> m <button id="mesOk">Tarer</button></span>
+        <span id="mesEtat"></span>
       </div>
       <div id="cMsg"></div>
       <div id="carteMap"></div>

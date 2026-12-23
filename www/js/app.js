@@ -369,8 +369,8 @@ function render() {
   }
   const nd = doneSet(current).size;
   h = `<div class="prog"><span>Nom du circuit ${current} : <input id="cName" class="cname" placeholder="ex. Vaches laitières" value="${esc(cName(current))}"></span></div>`
-    + `<div class="prog"><span>Touche une ligne pour la cocher : <b>${nd} / ${plots.length}</b> plots vérifiés</span>${nd ? '<button id="btnReset">Tout décocher</button>' : ''}`
-    + `<span class="colsw"><button id="btnCols">Colonnes ▾</button><div id="colsBox" class="hidden">${COLONNES.map(([k, t]) => `<label><input type="checkbox" data-col="${k}"${vis.has(k) ? ' checked' : ''}> ${t}</label>`).join('')}</div></span></div>` + h;
+    + `<div class="prog gauche"><span>Touche une ligne pour la cocher : <b>${nd} / ${plots.length}</b> plots vérifiés</span>${nd ? '<button id="btnReset">Tout décocher</button>' : ''}`
+    + `<span class="colsw"><button id="btnCols">Filtres ▾</button><div id="colsBox" class="hidden">${COLONNES.map(([k, t]) => `<label><input type="checkbox" data-col="${k}"${vis.has(k) ? ' checked' : ''}> ${t}</label>`).join('')}</div></span></div>` + h;
   document.getElementById('panel').innerHTML = h;
   document.getElementById('cName').onchange = e => { const v = e.target.value.trim(); setMeta(x => { x.circuits = x.circuits || {}; x.circuits[current] = v; }); render(); };
   document.querySelectorAll('#panel tr[data-i]').forEach(tr => tr.onclick = () => { toggleDone(current, +tr.dataset.i); render(); });

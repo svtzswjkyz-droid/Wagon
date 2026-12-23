@@ -24,7 +24,8 @@ let edition = false;            // PC : modification du fil du circuit affiché
 let dejaCadre = '', dernierSuivant = null, popupOuvert = null;
 let marqueurs = {};            // 'circuit/plot' -> marqueur, pour passer d'un plot au voisin
 let gps = null, gpsCalque = null, gpsVu = false;
-let annul = [];                 // pile d'annulation : { n, avant } (copie des données du circuit)
+let annul = [];
+let modeMesure = false, mesure = { a: null, b: null }, mesCalque = null;   // outil Mesurer (PC)                 // pile d'annulation : { n, avant } (copie des données du circuit)
 
 const $ = id => document.getElementById(id);
 
@@ -154,7 +155,8 @@ function geometrie(n, plots, fond) {
   const D = cumul(plots), tot = longueurEnregistree(plots);
   // sur un plan sans échelle, le circuit enregistré est étiré sur toute la longueur du fil
   const ref = C.ferme ? tot : D[D.length - 1];
-  const k = estPlan(fond) && ref > 0 && C.L > 0 ? C.L / ref : 1;
+  // sur un plan sans échelle : étirement ; sur la photo : tare du wagon (mètres réels / mètres de la carte)
+  const k = estPlan(fond) ? (ref > 0 && C.L > 0 ? C.L / ref : 1) : 1 / (meta().tare || 1);
   const decal = c.decal || 0;
   const S = abscisses(plots, D, tot, k, C, c.ancres, decal);
   const pos = S.map(d => {
@@ -222,6 +224,8 @@ function construireCarte(fond) {
       attribution: '© IGN Géoplateforme' }).addTo(carte);
   }
   calque = L.layerGroup().addTo(carte);
+  mesCalque = L.layerGroup().addTo(carte);
+  mesure = { a: null, b: null };
   carte.on('popupclose', () => { popupOuvert = null; });
   carte.on('click', clicCarte);
   carte.getContainer().addEventListener('contextmenu', e => { if (edition) e.preventDefault(); });
@@ -231,6 +235,7 @@ function construireCarte(fond) {
 // ---------- édition du fil (PC) ----------
 // Clic sur la photo : nouveau point au bout du fil (Maj+clic : angle vif)
 function clicCarte(e) {
+  if (modeMesure) { clicMesure(e); return; }
   if (!edition) return;
   const ll = [+e.latlng.lat.toFixed(8), +e.latlng.lng.toFixed(8)];
   modifier(current, c => { c.fil.push(e.originalEvent.shiftKey ? [...ll, 1] : ll); });
@@ -246,6 +251,7 @@ function insererSurFil(n, latlng, vif) {
 }
 function modeEdition(on) {
   edition = !!on && peutEditer;
+  if (edition && modeMesure) { modeMesure = false; mesure = { a: null, b: null }; if (mesCalque) mesCalque.clearLayers(); }
   if (carte) carte.closePopup();
 }
 document.addEventListener('keydown', e => {
@@ -447,6 +453,10 @@ function majOutils() {
   const cc = cCircuit(current), fil = filDe(current);
   $('cOutils').classList.toggle('hidden', !peutEditer);
   $('cEdit').classList.toggle('on', edition);
+  $('cMes').classList.toggle('on', modeMesure);
+  $('cMes').textContent = modeMesure ? 'Fin de la mesure' : 'Mesurer';
+  $('cMes').classList.toggle('hidden', estPlan(carteFond));
+  $('mesBox').classList.toggle('hidden', !modeMesure || estPlan(carteFond));
   $('cEdit').textContent = edition ? 'Fini' : (fil.length ? 'Modifier le circuit' : 'Dessiner le circuit');
   $('cUndo').classList.toggle('hidden', !annul.length);
   const nbAncres = Object.keys(cc.ancres || {}).length;
@@ -459,6 +469,70 @@ function majOutils() {
     + '<span class="lg-lot"><i></i>Plot Lot</span><span class="lg-charg"><i></i>Chargement cuisine</span>';
   $('cLeg').querySelectorAll('[data-n]').forEach(x => x.onclick = () => { current = +x.dataset.n; render(); });
 }
+
+// ---------- outil Mesurer et tare (PC) ----------
+// Deux points sur la photo, gardés en coordonnées terrain : zoomer ne les déplace pas.
+// Tare : distance réelle mesurée au ruban / distance sur la carte, gardée pour ce wagon.
+function distanceCarte(a, b) { const R = repere('ign', a); return dist2(R.xy(a), R.xy(b)); }
+function clicMesure(e) {
+  const ll = [e.latlng.lat, e.latlng.lng];
+  if (!mesure.a || mesure.b) mesure = { a: ll, b: null }; else mesure.b = ll;
+  dessinerMesure();
+}
+function dessinerMesure() {
+  if (!mesCalque) return;
+  mesCalque.clearLayers();
+  const fmt = v => v.toFixed(2).replace('.', ',') + ' m';
+  const icone = L.divIcon({ className: '', iconSize: [16, 16], iconAnchor: [8, 8], html: '<div class="mesp"></div>' });
+  const pt = cle => {
+    const m = L.marker(mesure[cle], { icon: icone, draggable: true, zIndexOffset: 5000, keyboard: false, bubblingMouseEvents: false }).addTo(mesCalque);
+    m.on('drag', () => { mesure[cle] = [m.getLatLng().lat, m.getLatLng().lng]; majLigne(); });
+    m.on('dragend', () => dessinerMesure());
+  };
+  let ligne = null, bulle = null;
+  const majLigne = () => {
+    if (!mesure.a || !mesure.b) return;
+    const d = distanceCarte(mesure.a, mesure.b), t = meta().tare || 1;
+    const txt = t !== 1 ? `${fmt(d * t)} (carte ${fmt(d)})` : fmt(d);
+    if (ligne) ligne.setLatLngs([mesure.a, mesure.b]);
+    if (bulle) bulle.setLatLng([(mesure.a[0] + mesure.b[0]) / 2, (mesure.a[1] + mesure.b[1]) / 2]).setContent(txt);
+    $('mesTxt').textContent = `Distance mesurée sur la carte : ${txt}. Tire les points pour ajuster, ou clique ailleurs pour recommencer.`;
+  };
+  if (mesure.a) pt('a');
+  if (mesure.b) {
+    pt('b');
+    ligne = L.polyline([mesure.a, mesure.b], { color: '#ffd400', weight: 3, dashArray: '6 5', interactive: false }).addTo(mesCalque);
+    bulle = L.tooltip({ permanent: true, direction: 'top', className: 'mesbulle', offset: [0, -6] }).setLatLng(mesure.a).setContent('');
+    mesCalque.addLayer(bulle);
+    majLigne();
+  } else $('mesTxt').textContent = mesure.a ? 'Clique le deuxième point.' : 'Clique deux points sur la photo. Zoome autant que nécessaire : les points restent à leur place, et tu peux les tirer pour ajuster.';
+  $('mesTare').classList.toggle('hidden', !(mesure.a && mesure.b));
+  majEtatTare();
+}
+function majEtatTare() {
+  const t = meta().tare;
+  $('mesEtat').innerHTML = t ? `Tare du wagon : ×${t.toFixed(4).replace('.', ',')} <button id="mesAnnul" class="small">Annuler la tare</button>` : '';
+  const b = document.getElementById('mesAnnul');
+  if (b) b.onclick = () => { if (confirm('Annuler la tare de ce wagon ? Les plots reprennent leurs positions sans correction.')) { setMeta(x => { delete x.tare; }); render(); dessinerMesure(); } };
+}
+$('cMes').onclick = () => {
+  modeMesure = !modeMesure;
+  if (modeMesure) modeEdition(false);
+  render();
+  dessinerMesure();
+};
+$('mesOk').onclick = () => {
+  const reel = parseFloat(String($('mesReel').value).replace(',', '.'));
+  if (!mesure.a || !mesure.b) return;
+  const d = distanceCarte(mesure.a, mesure.b);
+  if (!(reel > 0) || d < 1) { alert('Mesure trop courte ou distance réelle invalide (mesure au moins 5 à 10 m pour une tare fiable).'); return; }
+  const t = reel / d;
+  if ((t < 0.8 || t > 1.25) && !confirm(`L'écart entre la carte et ta mesure est grand (×${t.toFixed(3)}). Vérifie les deux points. Tarer quand même ?`)) return;
+  setMeta(x => { x.tare = Math.round(t * 100000) / 100000; });
+  $('mesReel').value = '';
+  render();
+  dessinerMesure();
+};
 
 // Appelé à la fin de chaque render() de app.js
 function carteRendu() {
@@ -477,7 +551,7 @@ function carteRendu() {
   if (!carte || f !== carteFond) { construireCarte(f); }
   else carte.invalidateSize();
   cadrer();
-  carte.getContainer().classList.toggle('edition', edition);
+  carte.getContainer().classList.toggle('edition', edition || modeMesure);
   carte.doubleClickZoom[edition ? 'disable' : 'enable']();
   if (!carte._zoomFl) { carte._zoomFl = true; carte.on('zoomend', () => { if (vue === 'carte') dessiner(); }); }
   majOutils();
@@ -487,6 +561,7 @@ function carteRendu() {
 // Nouveau wagon ouvert : on repart d'une carte neuve
 function carteReset() {
   if (carte) { carte.remove(); carte = null; }
+  modeMesure = false; mesure = { a: null, b: null };
   stopGps(); carteFond = null; edition = false; dejaCadre = ''; popupOuvert = null; dernierSuivant = null; annul = [];
 }
 
