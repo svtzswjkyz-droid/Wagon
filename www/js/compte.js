@@ -66,6 +66,55 @@ function fermerConnexion() {
   document.body.classList.remove('verrou');
 }
 
+// ---------- historique des modifications ----------
+// Chaque envoi d'un wagon est noté dans « historique » : qui, quand, quel wagon et quoi.
+// Les envois rapprochés d'une même personne sur un même wagon (dessin d'un circuit clic par clic)
+// sont regroupés dans une seule ligne pendant 15 minutes.
+const FB_HIST = 'historique';
+let fbJournal = {};
+function resumeChangements(ancien, neuf) {
+  if (!ancien) return ['wagon ajouté'];
+  const out = [], a = ancien.meta || {}, b = neuf.meta || {};
+  if ((a.ferme || '') !== (b.ferme || '')) out.push(`ferme : ${b.ferme || '(vide)'}`);
+  if ((a.conc || '') !== (b.conc || '')) out.push(`concession : ${b.conc || '(vide)'}`);
+  const na = a.circuits || {}, nb = b.circuits || {};
+  for (const n of new Set([...Object.keys(na), ...Object.keys(nb)])) if ((na[n] || '') !== (nb[n] || '')) out.push(`nom du circuit ${n} : ${nb[n] || '(vide)'}`);
+  const ca = a.carte || {}, cb = b.carte || {};
+  for (const n of new Set([...Object.keys(ca), ...Object.keys(cb)])) if (JSON.stringify(ca[n] || {}) !== JSON.stringify(cb[n] || {})) out.push(`tracé du circuit ${n}`);
+  if (!!a.sansCarte !== !!b.sansCarte) out.push(b.sansCarte ? 'carte désactivée' : 'carte activée');
+  if ((a.plaque || '') !== (b.plaque || '')) out.push(b.plaque ? 'photo de la plaque' : 'photo de la plaque retirée');
+  const da = new Set((ancien.saves || []).map(s => String(s.date))), dates = (neuf.saves || []).filter(s => !da.has(String(s.date)));
+  for (const s of dates) out.push('sauvegarde du ' + (s.date ? new Date(s.date).toLocaleDateString('fr-FR') : '?') + ' ajoutée');
+  return out.length ? out : ['modifications diverses'];
+}
+function noterHistorique(id, quoi, ferme) {
+  if (!fbUser) return;
+  const t = Date.now(), j = fbJournal[id];
+  let cle, liste;
+  if (j && t - j.at < 15 * 60000) { cle = j.cle; liste = [...new Set([...j.quoi, ...quoi])]; }
+  else { cle = t + '-' + Math.random().toString(36).slice(2, 8); liste = quoi; }
+  fbJournal[id] = { cle, at: t, quoi: liste };
+  FB.setDoc(FB.doc(fbDb, FB_HIST, cle), { at: t, par: fbUser.email || '', wagon: id, ferme: ferme || '', quoi: liste })
+    .catch(e => console.warn('historique', e));
+}
+async function montrerHistorique() {
+  const box = document.getElementById('qrBox');
+  box.innerHTML = '<div class="qrin hist"><h2>Historique des modifications</h2><p>Chargement…</p></div>';
+  box.classList.remove('hidden');
+  let lignes = [];
+  try {
+    const r = await FB.getDocs(FB.query(FB.collection(fbDb, FB_HIST), FB.orderBy('at', 'desc'), FB.limit(200)));
+    r.forEach(d => lignes.push(d.data()));
+  } catch (e) { lignes = null; }
+  const quand = t => new Date(t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+  box.innerHTML = `<div class="qrin hist"><h2>Historique des modifications</h2>
+    ${lignes === null ? '<p>Historique indisponible (pas de réseau ?).</p>' : !lignes.length ? '<p>Aucune modification pour l\'instant.</p>'
+      : `<table><thead><tr><th>Date</th><th>Par</th><th>Wagon</th><th>Modification</th></tr></thead><tbody>${lignes.map(l =>
+        `<tr><td>${quand(l.at)}</td><td>${esc((l.par || '').split('@')[0])}</td><td>${esc(l.ferme || l.wagon)}${l.ferme ? `<small> ${esc(l.wagon)}</small>` : ''}</td><td>${esc((l.quoi || []).join(' · '))}</td></tr>`).join('')}</tbody></table>`}
+    <div class="qrb"><button id="qrClose">Fermer</button></div></div>`;
+  document.getElementById('qrClose').onclick = () => box.classList.add('hidden');
+}
+
 // ---------- synchronisation ----------
 // Texte d'un wagon tel qu'il est rangé dans la base (sans la date de synchro locale)
 function texteWagon(w) { const c = { ...w }; delete c.maj; return JSON.stringify(c); }
@@ -86,12 +135,18 @@ async function envoyer() {
       if (!fbTropGros[id]) { fbTropGros[id] = 1; alert(`Le wagon ${id} est trop lourd pour être synchronisé (trop de sauvegardes ou de photos). Il reste sur cet appareil.`); }
       continue;
     }
+    let ancien = null;
+    try { ancien = d && !d.suppr ? JSON.parse(d.data) : null; } catch (e) {}
+    noterHistorique(id, resumeChangements(ancien, m[id]), (m[id].meta || {}).ferme);
     fbDistant[id] = { at: maintenant, data: s };
     m[id].maj = maintenant; modif = true;
     ecrireDistant(id, { at: maintenant, data: s, par: fbUser.email || '' });
   }
   // wagons retirés sur cet appareil : retirés pour tout le monde
   for (const id of fbIdsLocaux) if (!m[id] && fbDistant[id] && !fbDistant[id].suppr) {
+    let ferme = '';
+    try { ferme = (JSON.parse(fbDistant[id].data).meta || {}).ferme || ''; } catch (e) {}
+    noterHistorique(id, ['wagon retiré'], ferme);
     fbDistant[id] = { at: maintenant, suppr: true };
     ecrireDistant(id, { at: maintenant, suppr: true, par: fbUser.email || '' });
   }
@@ -160,7 +215,8 @@ FB.onAuthStateChanged(fbAuth, u => {
   }
   fermerConnexion();
   if (pied) {
-    pied.innerHTML = `<span>Connecté : <b>${esc(u.email || '')}</b> · <span id="cxEtat"></span></span><button id="cxSortir">Se déconnecter</button>`;
+    pied.innerHTML = `<span>Connecté : <b>${esc(u.email || '')}</b> · <span id="cxEtat"></span></span><span><button id="cxHist">Historique</button><button id="cxSortir">Se déconnecter</button></span>`;
+    document.getElementById('cxHist').onclick = montrerHistorique;
     document.getElementById('cxSortir').onclick = () => {
       if (confirm('Se déconnecter ? Les wagons restent sur cet appareil, mais l\'outil redemandera le mot de passe.')) FB.signOut(fbAuth);
     };

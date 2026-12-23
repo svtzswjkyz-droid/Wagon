@@ -21,6 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Numéro de version (mise à jour automatique) et fichiers rechargés à chaque version
+        run: |
+          echo "{\"v\":\"$GITHUB_SHA\"}" > www/version.json
+          sed -i -E "s#(src=\"(js|lib)/[^\"]+\.js)\"#\1?v=${GITHUB_SHA:0:8}\"#g; s#(href=\"css/[^\"]+\.css)\"#\1?v=${GITHUB_SHA:0:8}\"#g" www/index.html
       - uses: actions/upload-pages-artifact@v4
         with:
           path: www

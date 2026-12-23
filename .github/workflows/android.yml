@@ -26,6 +26,7 @@ jobs:
           java-version: 21
       - name: Dépendances et copie du site dans le projet Android
         run: |
+          echo "{\"v\":\"$GITHUB_SHA\"}" > www/version.json
           npm ci
           npx cap sync android
       - name: Clé de signature (secrets du dépôt)

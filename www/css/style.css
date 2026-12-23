@@ -268,3 +268,13 @@ body.verrou { overflow:hidden; }
 .cloud { color:var(--gris); font-size:12px; text-align:center; margin:6px 0 0; }
 .info .chk { display:flex; align-items:center; gap:6px; cursor:pointer; }
 .info .chk input { width:18px; height:18px; }
+
+/* historique et mise à jour */
+.compte > span:last-child { display:flex; gap:6px; }
+.qrin.hist { max-width:1000px; width:100%; }
+.hist table { width:100%; border-collapse:collapse; font-size:13px; margin:10px 0; }
+.hist th { background:var(--bleu); color:#fff; padding:6px; text-align:left; }
+.hist td { border-bottom:1px solid #e3e7f0; padding:6px; vertical-align:top; }
+.hist td small { color:var(--gris); }
+#majBan { position:fixed; left:50%; top:12px; transform:translateX(-50%); z-index:4000; background:#1e8449; color:#fff; border-radius:10px; padding:10px 14px; display:flex; gap:14px; align-items:center; box-shadow:0 4px 14px rgba(0,0,0,.25); font-weight:bold; max-width:92vw; }
+#majBan button { background:#fff; color:#1e8449; padding:8px 14px; }
