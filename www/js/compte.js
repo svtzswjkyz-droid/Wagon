@@ -82,6 +82,8 @@ function resumeChangements(ancien, neuf) {
   if ((a.conc || '') !== (b.conc || '')) out.push(`concession : ${b.conc || '(vide)'}`);
   const na = a.circuits || {}, nb = b.circuits || {};
   for (const n of new Set([...Object.keys(na), ...Object.keys(nb)])) if ((na[n] || '') !== (nb[n] || '')) out.push(`nom du circuit ${n} : ${nb[n] || '(vide)'}`);
+  const ra = a.recettes || {}, rb = b.recettes || {};
+  for (const n of new Set([...Object.keys(ra), ...Object.keys(rb)])) if ((ra[n] || '') !== (rb[n] || '')) out.push(`recette de la séquence ${n} : ${rb[n] || '(vide)'}`);
   const ca = a.carte || {}, cb = b.carte || {};
   for (const n of new Set([...Object.keys(ca), ...Object.keys(cb)])) if (JSON.stringify(ca[n] || {}) !== JSON.stringify(cb[n] || {})) out.push(`tracé du circuit ${n}`);
   if (!!a.sansCarte !== !!b.sansCarte) out.push(b.sansCarte ? 'carte désactivée' : 'carte activée');

@@ -321,13 +321,21 @@ function render() {
   }).join('');
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => { current = +t.dataset.n; render(); });
 
-  if (bq[current]) {
+  // Lots et Distribution montrent tout le wagon : pas d'onglets de circuits
+  const toutLeWagon = vue === 'lots' || vue === 'distribution';
+  document.getElementById('tabs').classList.toggle('hidden', toutLeWagon);
+  if (bq[current] && !toutLeWagon) {
     document.getElementById('panel').innerHTML = `<div class="stop"><b>Circuit ${current} non affiché.</b><br>La structure du fichier est inattendue : ${esc(bq[current])}.<br>Pour ne pas afficher de valeurs fausses, ce circuit est masqué. Contrôle les réglages directement sur le wagon.</div>`;
     document.getElementById('guide').classList.add('hidden');
     carteRendu();   // la carte se range aussi : rien n'est dessiné pour un circuit masqué
     return;
   }
-  document.getElementById('tabs').classList.toggle('hidden', vue === 'lots');
+  if (vue === 'distribution') {
+    document.getElementById('panel').innerHTML = distributionHtml(s);
+    distributionActions();
+    renderGuide(); carteRendu();
+    return;
+  }
   if (vue === 'lots') {
     document.getElementById('panel').innerHTML = lotsHtml(s);
     document.querySelectorAll('#panel tr[data-c]').forEach(tr => tr.onclick = () => {
@@ -457,6 +465,7 @@ function addSearchSheets(wb, s) {
   all['!cols'] = [{ wch:13 }, { wch:26 }, { wch:7 }, { wch:24 }, { wch:10 }, { wch:18 }, { wch:16 }, { wch:14 }];
   XLSX.utils.book_append_sheet(wb, all, 'Tous les plots');
   addLotsSheet(wb, s);
+  addDistributionSheet(wb, s);
 }
 
 function exportXlsx() {

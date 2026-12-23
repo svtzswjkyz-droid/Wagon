@@ -67,8 +67,9 @@ function parseIms(text, name) {
   if (!ts) alertes.push('Date de sauvegarde absente du fichier.');
   for (const n of Object.keys(bloques)) alertes.push(`Circuit ${n} non affiché, structure inattendue : ${bloques[n]}.`);
   const lots = lireLots(lines, circuits, alertes);
+  const distribution = lireDistribution(lines, alertes);
   const date = ts ? new Date(ts * 1000) : null;
-  return { name, date, version, circuits, alertes, bloques, lots };
+  return { name, date, version, circuits, alertes, bloques, lots, distribution };
 }
 
 // Ligne 302 : table des lots. Premier nombre à part (19 sur le wagon testé, sens inconnu),
@@ -92,6 +93,50 @@ function lireLots(lines, circuits, alertes) {
     lots.push({ n, circuit: c, debut: r[1], fin: r[2], poids: r[4] + 256 * r[5], raw: r });
   }
   return lots;
+}
+
+// Densité d'une séquence : décodage PAS ENCORE CONFIRMÉ sur l'écran du wagon.
+// surDeuxOctets true  : densité = densA + 256 × densB (kg/m³)
+// surDeuxOctets false : densité = densA seule, densB = type de ration
+// Les deux valeurs brutes sont gardées avec la sauvegarde : changer cette ligne suffit,
+// sans rouvrir les fichiers. Passer confirmee à true retire la mention « (à confirmer) ».
+const DENSITE_SEQ = { surDeuxOctets: true, confirmee: false };
+const densiteSequence = q => DENSITE_SEQ.surDeuxOctets ? { valeur: q.densA + 256 * q.densB, ration: null } : { valeur: q.densA, ration: q.densB };
+
+// Distribution : cartes de voyage, séquences et départs manuels.
+// 303       : 15 cartes × 20 valeurs (10 numéros de lot, puis 10 pourcentages dans le même ordre)
+// 304 à 318 : poids cible des cartes 1 à 15, en kg
+// 319       : séquences, 19 valeurs chacune : [0, 0, 0, 0, heure bas, heure haut, code 60/61, densité A, densité B, carte 1 à 10]
+//             (heure = reste du mode Horaire, code = sens inconnu : ni l'un ni l'autre n'est gardé)
+// 320       : 16 départs manuels × 4 valeurs : [carte, nombre de tours, densité kg/m³, 0]
+// Renvoie null si les lignes manquent ou n'ont pas la forme attendue, pour ne jamais montrer de valeurs fausses.
+function lireDistribution(lines, alertes) {
+  const ligne = id => { const q = lines.find(l => l[0] === String(id)); return q && q.slice(1).map(x => x === '' ? NaN : Number(x)); };
+  const L303 = ligne(303), L319 = ligne(319), L320 = ligne(320);
+  if (!L303 && !L319 && !L320) return null;
+  const entiers = v => v.every(x => Number.isInteger(x) && x >= 0);
+  // découpe en enregistrements de "taille" valeurs ; ce qui dépasse doit être à 0
+  const decoupe = (v, taille, nb) => {
+    if (!v || !entiers(v)) return null;
+    const n = nb || Math.floor(v.length / taille);
+    if (!n || v.length < n * taille || v.slice(n * taille).some(x => x)) return null;
+    return Array.from({ length: n }, (_, i) => v.slice(i * taille, (i + 1) * taille));
+  };
+  const rc = decoupe(L303, 20, 15), rs = decoupe(L319, 19), rd = decoupe(L320, 4, 16);
+  const ko = [[rc, 303], [rs, 319], [rd, 320]].filter(x => !x[0]).map(x => x[1]);
+  if (ko.length) { alertes.push(`Distribution non affichée : ligne${ko.length > 1 ? 's' : ''} ${ko.join(', ')} absente${ko.length > 1 ? 's' : ''} ou de forme inattendue.`); return null; }
+  const cartes = [], sequences = [], departs = [];
+  rc.forEach((r, i) => {
+    const lots = [];
+    for (let k = 0; k < 10; k++) if (r[k] || r[k + 10]) lots.push({ lot: r[k], pct: r[k + 10] });
+    if (!lots.length) return;
+    const p = ligne(304 + i), poids = p && p.length === 1 && entiers(p) ? p[0] : null;
+    if (poids === null) alertes.push(`Poids cible de la carte ${i + 1} illisible (ligne ${304 + i}).`);
+    cartes.push({ n: i + 1, poids, lots });
+  });
+  rs.forEach((r, i) => { const c = r.slice(9).filter(x => x); if (c.length) sequences.push({ n: i + 1, densA: r[7], densB: r[8], cartes: c }); });
+  rd.forEach((r, i) => { if (r[0]) departs.push({ n: i + 1, carte: r[0], tours: r[1], densite: r[2] }); });
+  return { cartes, sequences, departs };
 }
 
 // Plot de chargement par la cuisine DeLaval. Après la station, le wagon passe en général sur deux plots

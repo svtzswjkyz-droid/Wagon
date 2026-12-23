@@ -367,3 +367,30 @@ body.verrou { overflow:hidden; }
 #cAideBtn.on { background:var(--bleu); color:#fff; }
 .caide h3 { margin:2px 0 6px; color:var(--bleu); font-size:16px; }
 .caide-fin { text-align:right; margin:6px 0 0; }
+
+/* page Distribution */
+.dist h3:first-child { margin-top:0; }
+.dist h3 { color:var(--bleu); font-size:16px; margin:20px 0 8px; }
+.dist td .recette { width:200px; }
+.dist br.tel, .remtel { display:none; }
+.dist th.rem { color:#fff; font-size:13px; text-align:center; }
+.cartes { display:grid; grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:12px; align-items:start; }
+.cv { border:1px solid #c5cce0; border-radius:8px; padding:10px 12px; }
+.cvt { display:flex; justify-content:space-between; font-size:16px; }
+.cvt b { color:var(--bleu); }
+.cv .petit-gris { margin:2px 0 8px; }
+.cv table.lots { width:100%; }
+.cv table.lots td, .cv table.lots th { padding:5px 8px; }
+.cv table.lots td.lc { white-space:normal; }
+.cv table.lots td.rem, .dist table.lots td.rem { min-width:0; }
+.cvw { background:#fdebd0; color:#b9770e; font-size:13px; font-weight:bold; padding:6px 8px; margin-top:8px; border-radius:4px; }
+@media (max-width:700px) {
+  .vue button { flex:1 1 auto; padding:10px 6px; font-size:15px; }
+  .cartes { grid-template-columns:1fr; }
+  .dist > table.lots { width:100%; }
+  .dist td .recette { width:100%; min-width:80px; }
+  .dist br.tel { display:inline; }
+  .dist table.lots td, .dist table.lots th { padding:6px 5px; }
+  .dist table.lots .rem { display:none; }
+  .remtel { display:block; color:#b9770e; font-size:12px; white-space:normal; }
+}

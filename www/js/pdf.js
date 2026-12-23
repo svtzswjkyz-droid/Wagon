@@ -308,6 +308,8 @@ async function exportPdf() {
       });
     }
 
+    pdfDistribution(doc, s, titre, PW, M);
+
     // pied de page
     const nb = doc.getNumberOfPages();
     for (let i = 1; i <= nb; i++) {
