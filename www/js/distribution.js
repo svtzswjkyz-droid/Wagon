@@ -1,4 +1,4 @@
-// Onglet Distribution : séquences, cartes de voyage et départs manuels du wagon (lecture seule),
+// Onglet Distribution : séquences et cartes de voyage du wagon (lecture seule),
 // avec contrôles de cohérence. Les mêmes données servent à l'écran, à l'Excel et au PDF.
 // Seule saisie possible : « Recette / groupe » d'une séquence, rangé dans les infos du wagon (meta.recettes).
 
@@ -20,8 +20,7 @@ function distInfos(s) {
         const l = (s.lots || []).find(y => y.n === x.lot) || null;
         return { ...x, l, rem: l || !s.lots ? '' : `Lot ${x.lot} inexistant ou ignoré` };
       }),
-      seqs: d.sequences.filter(q => q.cartes.includes(c.n)).map(q => q.n),
-      departs: d.departs.filter(q => q.carte === c.n).map(q => q.n)
+      seqs: d.sequences.filter(q => q.cartes.includes(c.n)).map(q => q.n)
     };
   }
   return {
@@ -29,16 +28,13 @@ function distInfos(s) {
     sequences: d.sequences.map(q => {
       const dens = densiteSequence(q);
       return { n: q.n, cartes: q.cartes, dens, remCarte: remVide(q.cartes), remDens: dens.valeur < DENSITE_MINI ? `Densité sous ${DENSITE_MINI} kg/m³` : '' };
-    }),
-    departs: d.departs.map(q => ({ ...q, remCarte: remVide([q.carte]) }))
+    })
   };
 }
 const joindre = l => l.filter(Boolean).join(' · ');
-// « séquences 1, 5 · départ manuel 3 », ou vide si la carte n'est jamais appelée
-function texteAppels(c) {
-  const t = (l, un) => l.length ? un.split(' ').map(m => m + (l.length > 1 ? 's' : '')).join(' ') + ' ' + l.join(', ') : '';
-  return joindre([t(c.seqs, 'séquence'), t(c.departs, 'départ manuel')]);
-}
+// « Appelée par : séquences 1, 5 »
+const texteAppels = c => c.seqs.length ? (c.seqs.length > 1 ? 'séquences ' : 'séquence ') + c.seqs.join(', ') : '';
+const SANS_APPEL = 'Appelée par aucune séquence';
 const textePoids = p => p === null ? '?' : p + ' kg';
 const textePlots = l => l.debut + ' à ' + l.fin;
 
@@ -61,14 +57,11 @@ function distributionHtml(s) {
   h += d.cartes.length ? '<div class="cartes">' + d.cartes.map(c => {
     const appels = texteAppels(c);
     return `<div class="cv" data-carte="${c.n}"><div class="cvt"><b>Carte ${c.n}</b><span>Poids cible : ${textePoids(c.poids)}</span></div>
-      <div class="petit-gris">${appels ? 'Appelée par : ' + appels : 'Jamais appelée'}</div>`
+      <div class="petit-gris">${appels ? 'Appelée par : ' + appels : SANS_APPEL}</div>`
       + table(['Lot', '%', 'Circuit', 'Plots'], c.lots.map(x => ({
         h: `${td(`<b>${x.lot}</b>`, x.rem)}<td>${x.pct}</td>` + (x.l ? `<td class="lc">${esc(cLabel(x.l.circuit))}</td><td>${textePlots(x.l)}</td>` : '<td></td><td></td>'), rem: x.rem })))
       + (c.remTotal ? `<div class="cvw">${c.remTotal}</div>` : '') + '</div>';
   }).join('') + '</div>' : '<p>Aucune carte de voyage programmée.</p>';
-  h += '<h3>Départs manuels</h3>';
-  h += d.departs.length ? table(['Départ', 'Carte', 'Tours', 'Densité'], d.departs.map(q => ({
-    h: `<td><b>${q.n}</b></td>${td(q.carte, q.remCarte)}<td>${q.tours}</td><td>${q.densite} kg/m³</td>`, rem: q.remCarte }))) : '<p>Aucun départ manuel programmé.</p>';
   return h + '</div>';
 }
 function distributionActions() {
@@ -79,7 +72,7 @@ function distributionActions() {
   }));
 }
 
-// ---- Excel : un onglet avec les trois tableaux à la suite ----
+// ---- Excel : un onglet avec les deux tableaux à la suite ----
 function addDistributionSheet(wb, s) {
   if (!s.distribution) return;
   const d = distInfos(s), F = { name:'Arial', sz:10 };
@@ -104,13 +97,9 @@ function addDistributionSheet(wb, s) {
   ajoute(['Carte', 'Poids cible (kg)', 'Lot', '%', 'Circuit', 'Plots', 'Appelée par', 'Remarques'], 'tete');
   for (const c of d.cartes) c.lots.forEach((x, i) => {
     const appels = texteAppels(c), rem = joindre([x.rem, i === 0 && c.remTotal]);
-    ajoute([c.n, c.poids === null ? '?' : c.poids, x.lot, x.pct, x.l ? cLabel(x.l.circuit) : '', x.l ? textePlots(x.l) : '', appels || 'Jamais appelée', rem],
+    ajoute([c.n, c.poids === null ? '?' : c.poids, x.lot, x.pct, x.l ? cLabel(x.l.circuit) : '', x.l ? textePlots(x.l) : '', appels || 'aucune séquence', rem],
       ['case', 'case', o(x.rem), o(c.remTotal), 'case', 'case', appels ? 'case' : 'gris', o(rem)]);
   });
-  ajoute([], 'case');
-  ajoute(['Départs manuels'], 'titre');
-  ajoute(['Départ', 'Carte', 'Nombre de tours', 'Densité (kg/m³)', 'Remarques'], 'tete');
-  for (const q of d.departs) ajoute([q.n, q.carte, q.tours, q.densite, q.remCarte], ['case', o(q.remCarte), 'case', 'case', o(q.remCarte)]);
   const ws = XLSX.utils.aoa_to_sheet(rows);
   styles.forEach((l, r) => l.forEach((st, c) => {
     const ref = XLSX.utils.encode_cell({ r, c });
@@ -121,12 +110,12 @@ function addDistributionSheet(wb, s) {
   XLSX.utils.book_append_sheet(wb, ws, 'Distribution');
 }
 
-// ---- PDF : séquences et départs manuels à gauche, cartes de voyage à droite ----
+// ---- PDF : séquences à gauche, cartes de voyage à droite ----
 function pdfDistribution(doc, s, titre, PW, M) {
   if (!s.distribution) return;
   const d = distInfos(s), ORANGE = [253, 235, 208], LG = 118, y0 = M + 22;
   doc.addPage('a4', 'landscape');
-  titre('Distribution', 'Séquences, cartes de voyage et départs manuels programmés dans le wagon');
+  titre('Distribution', 'Séquences et cartes de voyage programmées dans le wagon');
   const page = doc.getNumberOfPages();
   const base = {
     styles: { font: 'helvetica', fontSize: 8, cellPadding: 1, halign: 'center', valign: 'middle', lineColor: 180, lineWidth: 0.1 },
@@ -141,15 +130,6 @@ function pdfDistribution(doc, s, titre, PW, M) {
     head: [['Séq.', 'Carte', 'Densité', 'Recette / groupe', 'Remarques']],
     body: d.sequences.map(q => [q.n, cell(q.cartes.join(', '), q.remCarte), cell(texteDensite(q.dens), q.remDens), recetteDe(q.n), joindre([q.remCarte, q.remDens])]),
     columnStyles: { 0: { cellWidth: 11, fontStyle: 'bold' }, 1: { cellWidth: 13 }, 2: { cellWidth: 34 }, 4: { cellWidth: 28, textColor: [185, 119, 14] } } });
-  if (d.departs.length) {
-    let y = doc.lastAutoTable.finalY + 9;
-    if (y > 180) { doc.addPage('a4', 'landscape'); y = M + 8; }
-    sousTitre('Départs manuels', M, y - 2);
-    doc.autoTable({ ...base, startY: y, margin: gauche,
-      head: [['Départ', 'Carte', 'Tours', 'Densité', 'Remarques']],
-      body: d.departs.map(q => [q.n, cell(q.carte, q.remCarte), q.tours, q.densite + ' kg/m³', q.remCarte]),
-      columnStyles: { 0: { fontStyle: 'bold' }, 4: { cellWidth: 28, textColor: [185, 119, 14] } } });
-  }
   doc.setPage(page);
   sousTitre('Cartes de voyage', droite.left, y0 - 2);
   doc.autoTable({ ...base, startY: y0, margin: droite,
@@ -158,7 +138,7 @@ function pdfDistribution(doc, s, titre, PW, M) {
       const appels = texteAppels(c), rem = joindre([c.remTotal, ...c.lots.map(x => x.rem)]);
       return [c.n, textePoids(c.poids),
         cell(c.lots.map(x => `Lot ${x.lot} : ${x.pct} %` + (x.l ? ` · ${cLabel(x.l.circuit)} · plots ${textePlots(x.l)}` : '')).join('\n'), rem),
-        appels ? appels.replace(' · ', '\n') : { content: 'Jamais appelée', styles: { textColor: 120 } }, rem];
+        appels || { content: 'aucune séquence', styles: { textColor: 120 } }, rem];
     }),
     columnStyles: { 0: { cellWidth: 11, fontStyle: 'bold' }, 1: { cellWidth: 16 }, 2: { halign: 'left' }, 3: { cellWidth: 30 }, 4: { cellWidth: 26, textColor: [185, 119, 14] } } });
 }
