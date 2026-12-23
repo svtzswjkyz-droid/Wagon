@@ -457,8 +457,8 @@ function majOutils() {
   $('cMes').textContent = modeMesure ? 'Fin de la mesure' : 'Mesurer';
   $('cMes').classList.toggle('hidden', estPlan(carteFond));
   $('mesBox').classList.toggle('hidden', !modeMesure || estPlan(carteFond));
-  $('cAide').classList.toggle('hidden', !peutEditer);
-  $('vAide').classList.toggle('on', vue === 'aide');
+  $('cAide').classList.toggle('hidden', !peutEditer || !aideOuverte);
+  $('cAideBtn').classList.toggle('on', aideOuverte);
   $('cEdit').textContent = edition ? 'Fini' : (fil.length ? 'Modifier le circuit' : 'Dessiner le circuit');
   $('cUndo').classList.toggle('hidden', !annul.length);
   const nbAncres = Object.keys(cc.ancres || {}).length;
@@ -545,7 +545,6 @@ function carteRendu() {
   const voirCarte = vue === 'carte' && !masque;
   $('vTab').classList.toggle('on', vue === 'table');
   $('vLots').classList.toggle('on', vue === 'lots');
-  $('vAide').classList.toggle('on', vue === 'aide');
   $('vCarte').classList.toggle('on', vue === 'carte');
   $('panel').classList.toggle('hidden', voirCarte);
   $('carteBox').classList.toggle('hidden', !voirCarte);
@@ -574,8 +573,10 @@ if (!peutEditer) $('btnPdf').classList.add('hidden');
 
 $('vTab').onclick = () => { vue = 'table'; edition = false; render(); };
 $('vLots').onclick = () => { vue = 'lots'; edition = false; render(); };
-$('vAide').onclick = () => { vue = 'aide'; edition = false; modeMesure = false; render(); };
-$('lienAide').onclick = e => { e.preventDefault(); vue = 'aide'; edition = false; modeMesure = false; render(); $('vAide').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
+let aideOuverte = false;
+$('cAide').innerHTML = '<h3>Mode d\'emploi : dessiner et caler un circuit</h3>' + $('aideCarte').innerHTML + '<p class="caide-fin"><button id="cAideFermer" class="vbtn">Fermer l\'aide</button></p>';
+$('cAideBtn').onclick = () => { aideOuverte = !aideOuverte; carteRendu(); if (aideOuverte) $('cAide').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+$('cAideFermer').onclick = () => { aideOuverte = false; carteRendu(); };
 $('vCarte').onclick = () => { vue = 'carte'; render(); $('vCarte').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
 $('cEdit').onclick = () => { modeEdition(!edition); render(); };
 $('cUndo').onclick = annuler;

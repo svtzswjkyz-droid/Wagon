@@ -362,3 +362,8 @@ body.verrou { overflow:hidden; }
 .aide li { margin:5px 0; }
 .caide-lien { font-size:13px; color:var(--gris); margin:4px 0; }
 .caide-lien.hidden { display:none; }
+
+#cAideBtn { margin-left:auto; }
+#cAideBtn.on { background:var(--bleu); color:#fff; }
+.caide h3 { margin:2px 0 6px; color:var(--bleu); font-size:16px; }
+.caide-fin { text-align:right; margin:6px 0 0; }
