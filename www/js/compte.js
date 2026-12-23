@@ -1,6 +1,7 @@
 // Compte OptiWagon : connexion par mail et mot de passe (Firebase), et synchronisation des wagons.
-// Un seul espace commun (« flotte ») : toute personne connectée voit et modifie tous les wagons.
-// Les comptes sont créés par Alexis dans la console Firebase (inscription libre désactivée).
+// Un seul espace commun (« flotte ») : toute personne autorisée voit et modifie tous les wagons.
+// Les accès sont gérés dans l'outil (page Utilisateurs, réservée aux administrateurs) : liste « acces »,
+// une fiche par adresse mail. La base refuse tout à une adresse absente de cette liste.
 // Les wagons restent aussi dans l'appareil : l'outil marche hors réseau et rattrape la synchro au retour.
 // Les plots cochés pendant un tour guidé ne sont pas synchronisés (propres à chaque téléphone).
 
@@ -21,6 +22,8 @@ const fbApp = FB.initializeApp(FB_EMU ? { ...FB_CONFIG, projectId: 'demo-optiwag
 const fbAuth = FB.initializeAuth(fbApp, { persistence: [FB.indexedDBLocalPersistence, FB.browserLocalPersistence] });
 const fbDb = FB.getFirestore(fbApp);
 if (FB_EMU) { FB.connectAuthEmulator(fbAuth, 'http://127.0.0.1:9099', { disableWarnings: true }); FB.connectFirestoreEmulator(fbDb, '127.0.0.1', 8080); }
+fbAuth.languageCode = 'fr';     // mails de Firebase (mot de passe) en français
+let fbAdmin = false;
 
 let fbUser = null, fbDistant = {}, fbIdsLocaux = null, fbEcoute = null, fbMinuteur = 0, fbEnAttente = 0, fbTropGros = {};
 
@@ -202,7 +205,7 @@ addEventListener('online', () => { majEtatSynchro(); planifierEnvoi(); });
 addEventListener('offline', () => majEtatSynchro());
 
 // ---------- état de connexion ----------
-FB.onAuthStateChanged(fbAuth, u => {
+FB.onAuthStateChanged(fbAuth, async u => {
   fbUser = u;
   document.body.classList.remove('attente');
   const pied = document.getElementById('compte');
@@ -213,10 +216,29 @@ FB.onAuthStateChanged(fbAuth, u => {
     ecranConnexion();
     return;
   }
+  // l'adresse doit être dans la liste des accès (vérifié aussi par la base elle-même)
+  let fiche = null;
+  try {
+    const d = await FB.getDoc(FB.doc(fbDb, 'acces', (u.email || '').toLowerCase()));
+    fiche = d.exists() ? d.data() : false;
+    try { localStorage.setItem('owAccesOk', fiche ? (u.email || '') : ''); } catch (e) {}
+  } catch (e) {
+    // hors réseau : on se fie à la dernière vérification faite sur cet appareil
+    try { fiche = localStorage.getItem('owAccesOk') === (u.email || '') ? { role: 'tech' } : null; } catch (x) { fiche = null; }
+  }
+  if (fiche === false) {
+    await FB.signOut(fbAuth);
+    ecranConnexion();
+    const e = document.getElementById('cxErr');
+    if (e) e.textContent = 'Ce compte n\'a pas accès à OptiWagon. Demande l\'accès à ton responsable technique.';
+    return;
+  }
+  fbAdmin = !!(fiche && fiche.role === 'admin');
   fermerConnexion();
   if (pied) {
-    pied.innerHTML = `<span>Connecté : <b>${esc(u.email || '')}</b> · <span id="cxEtat"></span></span><span><button id="cxHist">Historique</button><button id="cxSortir">Se déconnecter</button></span>`;
+    pied.innerHTML = `<span>Connecté : <b>${esc(u.email || '')}</b> · <span id="cxEtat"></span></span><span>${fbAdmin ? '<button id="cxUsers">Utilisateurs</button>' : ''}<button id="cxHist">Historique</button><button id="cxSortir">Se déconnecter</button></span>`;
     document.getElementById('cxHist').onclick = montrerHistorique;
+    if (fbAdmin) document.getElementById('cxUsers').onclick = montrerUtilisateurs;
     document.getElementById('cxSortir').onclick = () => {
       if (confirm('Se déconnecter ? Les wagons restent sur cet appareil, mais l\'outil redemandera le mot de passe.')) FB.signOut(fbAuth);
     };
@@ -225,3 +247,80 @@ FB.onAuthStateChanged(fbAuth, u => {
 });
 // en attendant de savoir si l'appareil est déjà connecté, l'écran reste masqué
 document.body.classList.add('attente');
+
+// ---------- utilisateurs (administrateurs seulement) ----------
+// Ajouter : fiche d'accès + création du compte + mail Firebase pour choisir le mot de passe
+// + mail de bienvenue préparé dans la messagerie de l'administrateur (il n'a plus qu'à l'envoyer).
+let fbAuthCreation = null;
+function authCreation() {
+  if (fbAuthCreation) return fbAuthCreation;
+  const app2 = FB.initializeApp(FB_EMU ? { ...FB_CONFIG, projectId: 'demo-optiwagon', apiKey: 'demo' } : FB_CONFIG, 'creation');
+  fbAuthCreation = FB.initializeAuth(app2, { persistence: FB.inMemoryPersistence });
+  if (FB_EMU) FB.connectAuthEmulator(fbAuthCreation, 'http://127.0.0.1:9099', { disableWarnings: true });
+  return fbAuthCreation;
+}
+function mailBienvenue(mail) {
+  const sujet = 'Ton accès OptiWagon';
+  const corps = `Bonjour,
+
+Ton compte OptiWagon est créé.
+
+Identifiant : ${mail}
+Mot de passe : tu vas recevoir un mail séparé avec un lien pour le choisir (expéditeur noreply@optiwagon.firebaseapp.com, regarde aussi dans les indésirables).
+
+Sur ordinateur : ${URL_WEB}
+Sur téléphone Android : ${URL_APK_COURT}
+
+Même identifiant et même mot de passe sur les deux.
+
+Bonne journée`;
+  location.href = `mailto:${encodeURIComponent(mail)}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
+}
+async function ajouterUtilisateur(mail) {
+  const a2 = authCreation();
+  await FB.setDoc(FB.doc(fbDb, 'acces', mail), { role: 'tech', at: Date.now(), par: fbUser.email || '' });
+  // mot de passe provisoire jamais montré : la personne choisit le sien avec le lien reçu
+  const mdp = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18))));
+  try { await FB.createUserWithEmailAndPassword(a2, mail, mdp); await FB.signOut(a2); }
+  catch (e) { if (!String(e && e.code).includes('email-already-in-use')) throw e; }
+  await FB.sendPasswordResetEmail(fbAuth, mail);
+}
+async function montrerUtilisateurs() {
+  const box = document.getElementById('qrBox');
+  box.classList.remove('hidden');
+  box.innerHTML = '<div class="qrin hist"><h2>Utilisateurs</h2><p>Chargement…</p></div>';
+  let liste = [];
+  try { (await FB.getDocs(FB.collection(fbDb, 'acces'))).forEach(d => liste.push({ mail: d.id, ...d.data() })); }
+  catch (e) { box.innerHTML = '<div class="qrin hist"><h2>Utilisateurs</h2><p>Liste indisponible (pas de réseau ?).</p><div class="qrb"><button id="qrClose">Fermer</button></div></div>'; document.getElementById('qrClose').onclick = () => box.classList.add('hidden'); return; }
+  liste.sort((a, b) => a.mail.localeCompare(b.mail));
+  const moi = (fbUser.email || '').toLowerCase();
+  box.innerHTML = `<div class="qrin hist"><h2>Utilisateurs</h2>
+    <p>Toutes ces adresses voient et modifient les mêmes wagons.</p>
+    <form id="uAjout" class="uajout"><input id="uMail" type="email" placeholder="prenom.nom@delaval.com" required><button>Ajouter</button></form>
+    <p id="uMsg"></p>
+    <table><thead><tr><th>Adresse</th><th>Rôle</th><th>Ajouté le</th><th></th></tr></thead><tbody>${liste.map(u => `<tr><td>${esc(u.mail)}</td>
+      <td>${u.role === 'admin' ? 'Administrateur' : 'Technicien'}</td><td>${u.at ? new Date(u.at).toLocaleDateString('fr-FR') : ''}</td>
+      <td>${u.mail === moi ? '' : `<button class="del" data-retirer="${esc(u.mail)}">Retirer l'accès</button>`}</td></tr>`).join('')}</tbody></table>
+    <div class="qrb"><button id="qrClose">Fermer</button></div></div>`;
+  document.getElementById('qrClose').onclick = () => box.classList.add('hidden');
+  const msg = t => { document.getElementById('uMsg').textContent = t; };
+  document.getElementById('uAjout').onsubmit = async e => {
+    e.preventDefault();
+    const mail = document.getElementById('uMail').value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail)) { msg('Adresse mail invalide.'); return; }
+    if (liste.some(u => u.mail === mail)) { msg('Cette adresse a déjà accès.'); return; }
+    msg('Création du compte…');
+    try {
+      await ajouterUtilisateur(mail);
+      await montrerUtilisateurs();
+      document.getElementById('uMsg').textContent = `Compte créé pour ${mail}. Le mail pour choisir le mot de passe est parti. Ta messagerie s'ouvre avec le mail de bienvenue : il ne reste qu'à l'envoyer.`;
+      mailBienvenue(mail);
+    } catch (x) { msg('Impossible de créer ce compte : ' + (x && (x.code || x.message) || x)); }
+  };
+  box.querySelectorAll('[data-retirer]').forEach(b => b.onclick = async () => {
+    const mail = b.dataset.retirer;
+    if (!confirm(`Retirer l'accès de ${mail} ? Cette personne ne verra plus aucun wagon.`)) return;
+    try { await FB.deleteDoc(FB.doc(fbDb, 'acces', mail)); await montrerUtilisateurs(); }
+    catch (x) { msg('Impossible de retirer cet accès.'); }
+  });
+}
