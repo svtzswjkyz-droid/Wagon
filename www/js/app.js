@@ -687,3 +687,10 @@ drop.ondrop = async e => {
 };
 document.body.ondragover = e => e.preventDefault();
 document.body.ondrop = e => e.preventDefault();
+
+// le logo et le nom ramènent aussi à l'accueil
+document.getElementById('lienAccueil').onclick = e => {
+  e.preventDefault();
+  if (!document.body.classList.contains('accueil')) document.getElementById('btnHome').click();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};

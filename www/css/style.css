@@ -296,3 +296,7 @@ body.verrou { overflow:hidden; }
 .ubienv .ub-btn .btn, .ubienv .ub-btn button { background:var(--bleu); color:#fff; text-decoration:none; padding:10px 14px; border-radius:8px; font-weight:bold; }
 .hist td.uact { white-space:nowrap; }
 .hist button.lien { background:none; color:var(--bleu); font-weight:normal; text-decoration:underline; padding:2px 6px; }
+
+.marque { display:flex; align-items:center; gap:12px; color:#fff; text-decoration:none; margin-right:auto; }
+.marque h1 { margin:0; }
+@media (max-width:700px) { .marque { flex:1; } }
