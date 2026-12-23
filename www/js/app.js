@@ -230,7 +230,7 @@ function renderMemo() {
   });
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = e => {
     e.stopPropagation();
-    if (!confirm('Retirer ce wagon de l\'appareil ? (sa carte et ses coches aussi)')) return;
+    if (!confirm('Retirer ce wagon pour tout le monde ? Il disparaît aussi des autres appareils connectés au compte.')) return;
     const mm = memLoad(); delete mm[b.dataset.del]; memSave(mm); renderMemo();
   });
 }
