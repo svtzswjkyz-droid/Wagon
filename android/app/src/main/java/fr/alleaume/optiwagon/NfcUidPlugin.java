@@ -1,6 +1,8 @@
 package fr.alleaume.optiwagon;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
 import android.nfc.NfcAdapter;
 import android.nfc.Tag;
 import com.getcapacitor.JSObject;
@@ -27,6 +29,23 @@ public class NfcUidPlugin extends Plugin {
         r.put("allume", a != null && a.isEnabled());
         r.put("actif", actif);
         call.resolve(r);
+    }
+
+    /** Ouvre une adresse dans Chrome (Edge est souvent bloqué sur les téléphones pros), sinon dans le navigateur par défaut. */
+    @PluginMethod
+    public void ouvrirNavigateur(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null) { call.reject("adresse manquante"); return; }
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            Intent c = new Intent(i);
+            c.setPackage("com.android.chrome");
+            getContext().startActivity(c);
+        } catch (Exception e) {
+            try { getContext().startActivity(i); } catch (Exception x) { call.reject("Aucun navigateur pour ouvrir le lien."); return; }
+        }
+        call.resolve();
     }
 
     @PluginMethod

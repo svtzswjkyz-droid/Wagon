@@ -10,7 +10,11 @@
   const verifier = async () => {
     if (montre || !navigator.onLine) return;
     try {
-      const la = await (await fetch(URL_WEB + 'version.json?t=' + Date.now(), { cache: 'no-store' })).json();
+      // appli : on compare à la dernière APK publiée (elle sort quelques minutes après le site)
+      const la = natif
+        ? await fetch('https://api.github.com/repos/svtzswjkyz-droid/Wagon/releases/tags/apk', { cache: 'no-store' })
+            .then(r => r.json()).then(r => ({ v: r && r.assets && r.assets.length ? r.target_commitish : '' }))
+        : await (await fetch(URL_WEB + 'version.json?t=' + Date.now(), { cache: 'no-store' })).json();
       if (!la.v || la.v === ici.v) return;
       montre = true;
       const b = document.createElement('div');
@@ -22,7 +26,11 @@
       b.querySelector('button').onclick = () => {
         // dans l'appli : on ouvre la page de téléchargement dans le navigateur du téléphone
         // (Capacitor envoie toute adresse extérieure vers le navigateur), pas dans l'appli
-        if (natif) location.href = URL_APK_COURT;
+        if (natif) {
+          const P = Capacitor.Plugins.NfcUid;
+          if (P && P.ouvrirNavigateur) P.ouvrirNavigateur({ url: URL_APK_COURT }).catch(() => { location.href = URL_APK_COURT; });
+          else location.href = URL_APK_COURT;
+        }
         else location.replace(location.pathname + '?v=' + la.v);
       };
     } catch (e) {}
