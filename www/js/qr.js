@@ -210,6 +210,7 @@ function appliquerQr(d) {
 // ---------- accueil : lien vers l'autre version ----------
 const URL_WEB = 'https://svtzswjkyz-droid.github.io/Wagon/';
 const URL_APK = 'https://github.com/svtzswjkyz-droid/Wagon/releases/download/apk/OptiWagon.apk';
+const URL_APK_COURT = 'https://svtzswjkyz-droid.github.io/Wagon/apk';
 (function liens() {
   const box = document.getElementById('liens');
   if (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) {
@@ -224,6 +225,6 @@ const URL_APK = 'https://github.com/svtzswjkyz-droid/Wagon/releases/download/apk
     // site : téléchargement de l'appli Android (QR code sur PC pour le faire depuis le téléphone)
     box.innerHTML = `<div><b>Appli Android</b> (scan NFC, tour guidé) : <a href="${URL_APK}">télécharger l'APK</a>
       ${peutEditer ? '<br><small>ou scanne ce code avec le téléphone</small>' : ''}</div>
-      ${peutEditer ? `<img src="${qrImage(URL_APK, 240)}" alt="QR code de téléchargement de l'appli">` : ''}`;
+      ${peutEditer ? `<img src="${qrImage(URL_APK_COURT, 240)}" alt="QR code de téléchargement de l'appli">` : ''}`;
   }
 })();
