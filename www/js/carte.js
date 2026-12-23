@@ -463,10 +463,7 @@ function carteReset() {
 
 // Téléphone : carte en lecture seule ; le tracé et le PDF se font sur PC
 if (!peutEditer) $('btnPdf').classList.add('hidden');
-// QR code : on le crée sur PC, on le scanne sur le téléphone
-$(peutEditer ? 'btnQr' : 'btnQrScan').classList.remove('hidden');
-$('btnQr').onclick = () => choixEnvoi();
-$('btnQrScan').onclick = e => { e.stopPropagation(); scannerQr(); };
+
 
 $('vTab').onclick = () => { vue = 'table'; edition = false; render(); };
 $('vLots').onclick = () => { vue = 'lots'; edition = false; render(); };

@@ -308,23 +308,6 @@ async function exportPdf() {
       });
     }
 
-    // QR code pour l'appli du téléphone (fils dessinés sur la photo aérienne)
-    const txQr = Object.keys(qrDonnees(serial).k).length ? await qrTextes(serial) : [];
-    if (avecCarte && txQr.length && txQr.length <= QR_MAX) {
-      const tx = txQr;
-      doc.addPage('a4', 'landscape');
-      titre("QR code pour l'appli", "À scanner avec l'appli OptiWagon du téléphone (page d'accueil, « Scanner le QR code d'un wagon »). Il donne la ferme, le nom des circuits et leur tracé.");
-      const c = Math.min(120, (PW - 2 * M - (tx.length - 1) * 10) / tx.length);
-      tx.forEach((t, i) => {
-        const x = M + i * (c + 10);
-        doc.addImage(qrImage(t, 900), 'PNG', x, M + 24, c, c);
-        if (tx.length > 1) { doc.setFontSize(12); doc.text(`${i + 1} / ${tx.length}`, x + c / 2, M + 30 + c, { align: 'center' }); }
-      });
-      doc.setFontSize(9); doc.setTextColor(110);
-      doc.text('Circuits dessinés le ' + new Date(qrDonnees(serial).t * 60000).toLocaleDateString('fr-FR') + '. Les réglages viennent de la sauvegarde .ims du wagon, lue sur place.', M, M + 40 + c);
-      doc.setTextColor(0);
-    }
-
     // pied de page
     const nb = doc.getNumberOfPages();
     for (let i = 1; i <= nb; i++) {
