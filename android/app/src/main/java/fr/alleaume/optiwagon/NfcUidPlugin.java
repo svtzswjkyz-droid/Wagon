@@ -31,21 +31,28 @@ public class NfcUidPlugin extends Plugin {
         call.resolve(r);
     }
 
-    /** Ouvre une adresse dans Chrome (Edge est souvent bloqué sur les téléphones pros), sinon dans le navigateur par défaut. */
+    /**
+     * Ouvre une adresse. Avec chrome:true, uniquement dans Chrome (Edge est souvent bloqué sur les
+     * téléphones pros) : si Chrome n'est pas installé, rien ne s'ouvre et la réponse dit chrome:false.
+     */
     @PluginMethod
     public void ouvrirNavigateur(PluginCall call) {
         String url = call.getString("url");
         if (url == null) { call.reject("adresse manquante"); return; }
+        boolean viaChrome = Boolean.TRUE.equals(call.getBoolean("chrome", true));
         Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (viaChrome) i.setPackage("com.android.chrome");
+        JSObject r = new JSObject();
         try {
-            Intent c = new Intent(i);
-            c.setPackage("com.android.chrome");
-            getContext().startActivity(c);
+            getContext().startActivity(i);
+            r.put("ouvert", true);
+            r.put("chrome", viaChrome);
         } catch (Exception e) {
-            try { getContext().startActivity(i); } catch (Exception x) { call.reject("Aucun navigateur pour ouvrir le lien."); return; }
+            r.put("ouvert", false);
+            r.put("chrome", false);
         }
-        call.resolve();
+        call.resolve(r);
     }
 
     @PluginMethod

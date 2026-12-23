@@ -25,8 +25,18 @@ p{max-width:420px;margin:12px auto;line-height:1.4}
   var ua = navigator.userAgent;
   var android = /Android/i.test(ua);
   var autre = /EdgA|SamsungBrowser|OPR|Firefox|YaBrowser|Brave|MiuiBrowser|wv\)/i.test(ua) || !/Chrome\//.test(ua);
-  if (android && autre) {
-    var chrome = 'intent://svtzswjkyz-droid.github.io/Wagon/apk/#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(APK) + ';end';
+  var sansChrome = /sanschrome/.test(location.search);
+  if (sansChrome) {
+    // Chrome n'est pas installé : on le dit, avec le lien du Play Store
+    document.getElementById('msg').innerHTML = "Chrome n'est pas installé sur ce téléphone. Sur les téléphones pros, Edge bloque souvent le téléchargement de l'appli.<br><br>Installe <b>Google Chrome</b> depuis le Play Store, puis rouvre ce lien.";
+    var b0 = document.getElementById('dl');
+    b0.textContent = 'Installer Chrome';
+    b0.href = 'https://play.google.com/store/apps/details?id=com.android.chrome';
+    var e = document.createElement('p');
+    e.innerHTML = '<a class="petit" style="color:#FFD400" href="' + APK + '">Essayer quand même avec ce navigateur</a>';
+    b0.parentNode.after(e);
+  } else if (android && autre) {
+    var chrome = 'intent://svtzswjkyz-droid.github.io/Wagon/apk/#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent('https://svtzswjkyz-droid.github.io/Wagon/apk/?sanschrome=1') + ';end';
     document.getElementById('msg').textContent = "Ouverture dans Chrome… Si rien ne se passe, copie l'adresse de cette page dans Chrome.";
     var b = document.getElementById('dl');
     b.textContent = 'Ouvrir dans Chrome';
