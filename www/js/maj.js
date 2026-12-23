@@ -4,8 +4,17 @@
 (async function majAuto() {
   let ici;
   try { ici = await (await fetch('version.json', { cache: 'no-store' })).json(); } catch (e) { return; }
-  if (!ici || !ici.v || ici.v === 'dev') return;
   const natif = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+  // version affichée en bas de l'accueil
+  const zone = document.getElementById('appVer');
+  if (zone) {
+    let txt = ici && ici.d ? 'version du ' + ici.d : (ici && ici.v === 'dev' ? 'version de développement' : '');
+    if (natif && Capacitor.Plugins.App) {
+      try { const inf = await Capacitor.Plugins.App.getInfo(); txt = 'Appli ' + inf.version + (ici && ici.d ? ' · ' + txt : ''); } catch (e) {}
+    }
+    zone.textContent = txt ? 'OptiWagon · ' + txt : '';
+  }
+  if (!ici || !ici.v || ici.v === 'dev') return;
   let montre = false;
   const verifier = async () => {
     if (montre || !navigator.onLine) return;

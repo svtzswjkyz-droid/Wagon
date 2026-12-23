@@ -284,3 +284,5 @@ body.verrou { overflow:hidden; }
 .uajout button { background:var(--bleu); color:#fff; }
 #uMsg { color:#1e8449; font-weight:bold; min-height:1em; }
 .hist button.del { background:none; color:var(--rouge); font-weight:normal; text-decoration:underline; padding:2px; }
+
+.appver { text-align:center; color:var(--gris); font-size:12px; padding:0 0 18px; }
