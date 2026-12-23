@@ -20,7 +20,9 @@
         : '<span>Une nouvelle version de l\'outil est en ligne.</span><button>Recharger</button>';
       document.body.appendChild(b);
       b.querySelector('button').onclick = () => {
-        if (natif) window.open(URL_APK, '_blank');
+        // dans l'appli : on ouvre la page de téléchargement dans le navigateur du téléphone
+        // (Capacitor envoie toute adresse extérieure vers le navigateur), pas dans l'appli
+        if (natif) location.href = URL_APK_COURT;
         else location.replace(location.pathname + '?v=' + la.v);
       };
     } catch (e) {}
