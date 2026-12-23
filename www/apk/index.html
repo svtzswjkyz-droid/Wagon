@@ -18,7 +18,7 @@ p{max-width:420px;margin:12px auto;line-height:1.4}
 <p><a class="btn" id="dl" href="https://github.com/svtzswjkyz-droid/Wagon/releases/download/apk/OptiWagon.apk">Télécharger l'appli</a></p>
 <p class="petit">Ensuite, ouvre le fichier OptiWagon.apk et appuie sur Installer.</p>
 <script>
-// Sur les téléphones pros, Edge (ou un autre navigateur) bloque souvent le téléchargement :
+// Edge (ou un autre navigateur) bloque parfois le téléchargement :
 // on bascule dans Chrome, qui lance ensuite le téléchargement.
 (function () {
   var APK = 'https://github.com/svtzswjkyz-droid/Wagon/releases/download/apk/OptiWagon.apk';
@@ -28,7 +28,7 @@ p{max-width:420px;margin:12px auto;line-height:1.4}
   var sansChrome = /sanschrome/.test(location.search);
   if (sansChrome) {
     // Chrome n'est pas installé : on le dit, avec le lien du Play Store
-    document.getElementById('msg').innerHTML = "Chrome n'est pas installé sur ce téléphone. Sur les téléphones pros, Edge bloque souvent le téléchargement de l'appli.<br><br>Installe <b>Google Chrome</b> depuis le Play Store, puis rouvre ce lien.";
+    document.getElementById('msg').innerHTML = "Chrome n'est pas installé sur ce téléphone.<br><br>Installe <b>Google Chrome</b> depuis le Play Store, puis rouvre ce lien.";
     var b0 = document.getElementById('dl');
     b0.textContent = 'Installer Chrome';
     b0.href = 'https://play.google.com/store/apps/details?id=com.android.chrome';

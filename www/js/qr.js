@@ -225,7 +225,7 @@ const URL_APK_COURT = 'https://svtzswjkyz-droid.github.io/Wagon/apk';
   } else {
     // site : téléchargement de l'appli Android (QR code sur PC pour le faire depuis le téléphone)
     box.innerHTML = `<div><b>Appli Android</b> (scan NFC, tour guidé) : <a href="${URL_APK}">télécharger l'APK</a>
-      <br><small>${peutEditer ? 'ou scanne ce code avec le téléphone. ' : ''}À ouvrir avec Google Chrome : Edge bloque souvent le téléchargement sur les téléphones pros.</small></div>
+      <br><small>${peutEditer ? 'ou scanne ce code avec le téléphone. ' : ''}À ouvrir avec Google Chrome.</small></div>
       ${peutEditer ? `<img src="${qrImage(URL_APK_COURT, 240)}" alt="QR code de téléchargement de l'appli">` : ''}`;
   }
 })();

@@ -32,8 +32,8 @@ public class NfcUidPlugin extends Plugin {
     }
 
     /**
-     * Ouvre une adresse. Avec chrome:true, uniquement dans Chrome (Edge est souvent bloqué sur les
-     * téléphones pros) : si Chrome n'est pas installé, rien ne s'ouvre et la réponse dit chrome:false.
+     * Ouvre une adresse. Avec chrome:true, uniquement dans Chrome (Edge bloque parfois
+     * le téléchargement) : si Chrome n'est pas installé, rien ne s'ouvre et la réponse dit chrome:false.
      */
     @PluginMethod
     public void ouvrirNavigateur(PluginCall call) {

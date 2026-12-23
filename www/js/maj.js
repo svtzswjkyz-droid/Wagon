@@ -54,7 +54,7 @@
 function popupChrome(P) {
   const box = document.getElementById('qrBox');
   box.innerHTML = `<div class="qrin"><h2>Chrome est nécessaire</h2>
-    <p>Pour télécharger la mise à jour, l'appli a besoin de <b>Google Chrome</b>. Sur les téléphones pros, Edge bloque souvent les téléchargements.</p>
+    <p>Pour télécharger la mise à jour, l'appli a besoin de <b>Google Chrome</b>.</p>
     <p>Installe Chrome depuis le Play Store, puis appuie de nouveau sur « Télécharger ».</p>
     <div class="qrb"><button id="pcEssai" class="del">Essayer avec un autre navigateur</button><button id="pcStore">Installer Chrome</button><button id="qrClose">Fermer</button></div></div>`;
   box.classList.remove('hidden');
