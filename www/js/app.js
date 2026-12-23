@@ -226,7 +226,7 @@ function renderMemo() {
     e.stopPropagation();
     const w = memLoad()[b.dataset.open];
     if (!(w.saves || []).length) { alert('Ouvre d\'abord la sauvegarde .ims de ce wagon (dossier ParametersSave_' + b.dataset.open + ').'); return; }
-    saves = w.saves.map(s => ({ ...s, date: s.date ? new Date(s.date) : null }));
+    saves = w.saves.map(s => lotsReels({ ...s, date: s.date ? new Date(s.date) : null }));
     serial = b.dataset.open;
     remember(serial, saves);
     openWagon();

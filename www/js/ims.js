@@ -87,6 +87,8 @@ function lireLots(lines, circuits, alertes) {
     if (r.every(x => x === 0)) continue;
     const n = k / 8 + 1, c = r[0] + 1, pl = circuits[c];
     if (!pl || r[1] > r[2] || r[2] >= pl.length) { alertes.push(`Lot ${n} non affiché : il pointe vers le circuit ${c}, plots ${r[1]} à ${r[2]}, qui n'existe pas dans ce fichier.`); continue; }
+    // Reste d'un ancien lot effacé sur le wagon : il ne commence pas sur un plot Lot (station, vitesse…).
+    if (pl[r[1]].raw[0] !== 1) continue;
     lots.push({ n, circuit: c, debut: r[1], fin: r[2], poids: r[4] + 256 * r[5], raw: r });
   }
   return lots;
@@ -115,3 +117,6 @@ function checks(p, plots, i) {
   if (dup >= 0 && !(i === plots.length - 1 && dup === 0)) w.badge = 'Badge aussi utilisé au plot ' + dup;
   return w;
 }
+
+// Retire les restes de lots effacés des sauvegardes déjà enregistrées (lues avant ce filtre).
+const lotsReels = s => s.lots ? { ...s, lots: s.lots.filter(l => { const p = (s.circuits[l.circuit] || [])[l.debut]; return p && p.raw[0] === 1; }) } : s;
