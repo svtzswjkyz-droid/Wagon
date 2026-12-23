@@ -269,7 +269,7 @@ Identifiant : ${mail}
 Mot de passe : tu vas recevoir un mail séparé avec un lien pour le choisir (expéditeur noreply@optiwagon.firebaseapp.com, regarde aussi dans les indésirables).
 
 Sur ordinateur : ${URL_WEB}
-Sur téléphone Android : ${URL_APK_COURT}
+Sur téléphone Android : ${URL_APK_COURT} (lien à ouvrir dans Chrome)
 
 Même identifiant et même mot de passe sur les deux.
 
