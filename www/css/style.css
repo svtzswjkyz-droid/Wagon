@@ -317,3 +317,9 @@ body.verrou { overflow:hidden; }
 .plz .pl.ancre { box-shadow:0 0 0 2px #fff, 0 0 0 4px #111; }
 .plz .pl.ancre::after { content:''; position:absolute; left:50%; top:-9px; width:2px; height:7px; background:#111; transform:translateX(-50%); }
 .plz .pl { position:relative; }
+
+/* tableau des plots : colonnes ajustées au contenu, pas étirées sur toute la largeur */
+.panel table:not(.lots) { width:auto; min-width:0; }
+.panel table:not(.lots) th { padding:6px 10px; max-width:110px; line-height:1.2; }
+.panel table:not(.lots) td { padding:4px 10px; white-space:nowrap; }
+.panel table:not(.lots) td.rem { white-space:normal; min-width:180px; text-align:left; }
