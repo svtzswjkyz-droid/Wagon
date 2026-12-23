@@ -215,7 +215,8 @@ const URL_APK_COURT = 'https://svtzswjkyz-droid.github.io/Wagon/apk';
   const box = document.getElementById('liens');
   if (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) {
     // appli Android : adresse de la version PC, à s'envoyer
-    box.innerHTML = `<div><b>Version PC</b> (dessin des circuits, PDF) : <span class="url">${URL_WEB.replace('https://', '')}</span></div>
+    box.innerHTML = `<div><b>Version PC</b> (dessin des circuits, PDF) : <span class="url">${URL_WEB.replace('https://', '')}</span>
+      <br><small>Les mises à jour de l'appli se téléchargent avec Google Chrome : garde-le installé sur le téléphone.</small></div>
       <button id="lienEnv">Envoyer le lien</button>`;
     document.getElementById('lienEnv').onclick = () => {
       const S = Capacitor.Plugins.Share;
@@ -224,7 +225,7 @@ const URL_APK_COURT = 'https://svtzswjkyz-droid.github.io/Wagon/apk';
   } else {
     // site : téléchargement de l'appli Android (QR code sur PC pour le faire depuis le téléphone)
     box.innerHTML = `<div><b>Appli Android</b> (scan NFC, tour guidé) : <a href="${URL_APK}">télécharger l'APK</a>
-      ${peutEditer ? '<br><small>ou scanne ce code avec le téléphone</small>' : ''}</div>
+      <br><small>${peutEditer ? 'ou scanne ce code avec le téléphone. ' : ''}À ouvrir avec Google Chrome : Edge bloque souvent le téléchargement sur les téléphones pros.</small></div>
       ${peutEditer ? `<img src="${qrImage(URL_APK_COURT, 240)}" alt="QR code de téléchargement de l'appli">` : ''}`;
   }
 })();
