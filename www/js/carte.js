@@ -156,14 +156,36 @@ function geometrie(n, plots, fond) {
   const ref = C.ferme ? tot : D[D.length - 1];
   const k = estPlan(fond) && ref > 0 && C.L > 0 ? C.L / ref : 1;
   const decal = c.decal || 0;
-  const pos = plots.map((p, i) => {
-    let d = (decal + D[i]) * k;
+  const S = abscisses(plots, D, tot, k, C, c.ancres, decal);
+  const pos = S.map(d => {
     if (C.ferme && C.L > 0) d = ((d % C.L) + C.L) % C.L;
     const q = surCourbe(C, d);
     return q ? { ll: R.ll(q.p), s: d } : null;
   });
-  return { R, C, D, k, pos, fil, tot, decal };
+  return { R, C, D, k, pos, fil, tot, decal, ancres: c.ancres || {} };
 }
+// Abscisse (le long du fil) de chaque plot.
+// Sans calage : station à « decal », puis les distances enregistrées.
+// Avec des plots calés (tirés à la main à leur vraie place) : chaque plot calé reste où il a été posé,
+// et les plots entre deux calages se répartissent entre eux au prorata des distances enregistrées.
+// Le circuit étant une boucle, le dernier calage et le premier se rejoignent en passant par la station.
+function abscisses(plots, D, tot, k, C, ancres, decal) {
+  const A = Object.keys(ancres || {}).map(Number).filter(i => i < plots.length).sort((a, b) => a - b)
+    .map(i => ({ i, d: D[i], s: ancres[i] }));
+  if (!A.length) return D.map(x => (decal + x) * k);
+  const L = C.L || 0;
+  if (C.ferme && L > 0) for (let j = 1; j < A.length; j++) while (A[j].s < A[j - 1].s) A[j].s += L;
+  const entre = (a, b, d) => b.d === a.d ? a.s : a.s + (d - a.d) / (b.d - a.d) * (b.s - a.s);
+  const boucle = C.ferme && L > 0 && tot > 0;
+  const premier = A[0], dernier = A[A.length - 1];
+  return D.map((d, i) => {
+    if (i < premier.i) return boucle ? entre({ d: dernier.d - tot, s: dernier.s - L }, premier, d) : premier.s - (premier.d - d) * k;
+    if (i > dernier.i) return boucle ? entre(dernier, { d: premier.d + tot, s: premier.s + L }, d) : dernier.s + (d - dernier.d) * k;
+    for (let j = 0; j + 1 < A.length; j++) if (i <= A[j + 1].i) return entre(A[j], A[j + 1], d);
+    return dernier.s;
+  });
+}
+
 // Ancienne API, gardée pour le reste de l'outil : position des plots du circuit n
 function positions(n, plots) { return geometrie(n, plots).pos; }
 
@@ -322,7 +344,7 @@ function dessiner() {
     g.pos.forEach((x, i) => {
       if (!x) return;
       const p = plots[i];
-      const cl = [cur ? 'cur' : 'autre', estLot(p) ? 'lot' : '', i === 0 ? 'sta' : '', i > 0 && i === chg ? 'charg' : '', done.has(i) ? 'ok' : '', cur && i === nx ? 'next' : ''].join(' ');
+      const cl = [cur ? 'cur' : 'autre', estLot(p) ? 'lot' : '', cur && g.ancres[i] !== undefined ? 'ancre' : '', i === 0 ? 'sta' : '', i > 0 && i === chg ? 'charg' : '', done.has(i) ? 'ok' : '', cur && i === nx ? 'next' : ''].join(' ');
       const m = L.marker(x.ll, { icon: icone(n, i, cl, !cur), draggable: cur && edition, zIndexOffset: cur ? (i === nx ? 2000 : 1000) : 0, keyboard: false }).addTo(calque);
       marqueurs[n + '/' + i] = m;
       m.on('click', () => ouvrirBulle(m, n, i));
@@ -330,6 +352,7 @@ function dessiner() {
         m.on('dragstart', () => carte.closePopup());
         m.on('drag', () => recaler(n, plots, i, m.getLatLng(), true));
         m.on('dragend', () => recaler(n, plots, i, m.getLatLng(), false));
+        m.on('contextmenu', e => { L.DomEvent.preventDefault(e.originalEvent); if (g.ancres[i] !== undefined) decaler(n, i); });
       }
       if (garde === n + '/' + i) ouvrirBulle(m, n, i);
     });
@@ -359,20 +382,24 @@ function recaler(n, plots, i, latlng, vif) {
   const g = geometrie(n, plots, carteFond);
   if (g.C.L <= 0) return;
   const pr = projeter(g.C, g.R.xy([latlng.lat, latlng.lng]), g.pos[i] ? g.pos[i].s : undefined);
-  let decal = pr.s / g.k - g.D[i];
-  if (g.C.ferme) { const T = g.C.L / g.k; decal = ((decal % T) + T) % T; }
+  const ancres = { ...g.ancres, [i]: pr.s };
   if (vif) {
-    // aperçu : les autres plots bougent avec la souris
+    // aperçu : les autres plots suivent pendant qu'on tire
+    const S = abscisses(plots, g.D, g.tot, g.k, g.C, ancres, g.decal);
     plots.forEach((p, j) => {
       if (j === i) return;
-      let d = (decal + g.D[j]) * g.k;
+      let d = S[j];
       if (g.C.ferme) d = ((d % g.C.L) + g.C.L) % g.C.L;
       const q = surCourbe(g.C, d), m = marqueurs[n + '/' + j];
       if (m) { if (q) { m.setLatLng(g.R.ll(q.p)); m.setOpacity(1); } else m.setOpacity(0); }
     });
     return;
   }
-  modifier(n, c => { c.decal = Math.round(decal * 1000) / 1000; });
+  modifier(n, c => { c.ancres = c.ancres || {}; c.ancres[i] = Math.round(pr.s * 1000) / 1000; delete c.decal; });
+  render();
+}
+function decaler(n, i) {
+  modifier(n, c => { if (c.ancres) { delete c.ancres[i]; if (!Object.keys(c.ancres).length) delete c.ancres; } });
   render();
 }
 
@@ -382,7 +409,7 @@ function majMessage(s, g) {
   const m = v => v.toFixed(1).replace('.', ',') + ' m';
   let msg = '';
   if (edition) msg = (g && g.fil.length ? '' : 'Pars de la station : ')
-    + 'clic = point du circuit dans le sens du wagon · Maj+clic = angle vif · clic sur le circuit = point ajouté · clic droit sur un point = supprimé · plot tiré à la souris = circuit recalé · Ctrl+Z annule.';
+    + 'clic = point du circuit dans le sens du wagon · Maj+clic = angle vif · clic sur le circuit = point ajouté · clic droit sur un point = supprimé · plot tiré à sa vraie place = plot calé (les plots entre deux calages se répartissent) · clic droit sur un plot calé = décalé · Ctrl+Z annule.';
   else if (!g || g.fil.length < 2) msg = peutEditer
     ? (plan ? 'Touche « Dessiner le circuit » pour dessiner le parcours du wagon sur le plan.' : 'Colle les coordonnées GPS de la ferme, zoome sur la station puis « Dessiner le circuit ».')
     : 'Ce circuit n\'est pas encore dessiné. Il se dessine sur ordinateur, dans la version web.';
@@ -422,7 +449,9 @@ function majOutils() {
   $('cEdit').classList.toggle('on', edition);
   $('cEdit').textContent = edition ? 'Fini' : (fil.length ? 'Modifier le circuit' : 'Dessiner le circuit');
   $('cUndo').classList.toggle('hidden', !annul.length);
-  $('cDecal').classList.toggle('hidden', !cc.decal);
+  const nbAncres = Object.keys(cc.ancres || {}).length;
+  $('cDecal').classList.toggle('hidden', !cc.decal && !nbAncres);
+  $('cDecal').textContent = nbAncres ? `Retirer les calages (${nbAncres})` : 'Remettre la station au début du circuit';
   $('cEff').classList.toggle('hidden', !fil.length);
   $('cLeg').innerHTML = Object.keys(saves[+$('selMain').value].circuits).map(Number)
     .filter(n => fondDe(n) === carteFond)
@@ -470,7 +499,7 @@ $('vLots').onclick = () => { vue = 'lots'; edition = false; render(); };
 $('vCarte').onclick = () => { vue = 'carte'; render(); $('vCarte').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
 $('cEdit').onclick = () => { modeEdition(!edition); render(); };
 $('cUndo').onclick = annuler;
-$('cDecal').onclick = () => { modifier(current, c => { delete c.decal; }); render(); };
+$('cDecal').onclick = () => { modifier(current, c => { delete c.decal; delete c.ancres; }); render(); };
 $('cEff').onclick = () => {
   if (!confirm('Effacer le tracé du circuit ' + current + ' ? (Ctrl+Z pour revenir en arrière)')) return;
   modifier(current, c => { c.fil = []; delete c.boucle; delete c.decal; });

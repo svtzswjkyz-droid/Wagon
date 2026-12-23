@@ -296,6 +296,15 @@ function renderAlertes(s) {
   box.innerHTML = a.length ? '<b>Attention</b><ul>' + a.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>' : '';
 }
 
+// Colonnes du tableau des plots (le n° du plot est toujours affiché)
+const COLONNES = [['lot','Lot'],['type','Type de plot'],['vitesse','Vitesse'],['attente',"Temps d'attente (s)"],['cote','Côté de déchargement'],['profil','Profil de sécurité'],['lame','Activation lame'],['tel','Badge'],['rem','Remarques']];
+function colonnesVisibles() {
+  try { const v = JSON.parse(localStorage.getItem('owColonnes')); if (Array.isArray(v)) return new Set(v); } catch (e) {}
+  // par défaut : tout sur ordinateur, l'essentiel sur téléphone pour tenir dans l'écran
+  return new Set(window.innerWidth < 700 ? ['lot', 'type', 'vitesse', 'attente', 'lame'] : COLONNES.map(x => x[0]));
+}
+document.addEventListener('click', e => { const b = document.getElementById('colsBox'); if (b && !e.target.closest('.colsw')) b.classList.add('hidden'); });
+
 function render() {
   const s = saves[+document.getElementById('selMain').value];
   const c = cmpSave();
@@ -329,15 +338,17 @@ function render() {
   }
   const plots = s.circuits[current] || [];
   const old = c ? (c.circuits[current] || []) : null;
-  const cols = [['type','Type de plot'],['vitesse','Vitesse'],['attente',"Temps d'attente (s)"],['cote','Côté de déchargement'],['profil','Profil de sécurité'],['lame','Activation lame'],['tel','Badge']];
-  let h = '<table><tr><th>N° du plot</th><th>Lot</th>' + cols.map(x => `<th>${x[1]}</th>`).join('') + '<th>Remarques</th></tr>';
+  const vis = colonnesVisibles();
+  const cols = COLONNES.filter(x => x[0] !== 'lot' && x[0] !== 'rem' && vis.has(x[0]));
+  const vLot = vis.has('lot'), vRem = vis.has('rem');
+  let h = '<table><tr><th>N° du plot</th>' + (vLot ? '<th>Lot</th>' : '') + cols.map(x => `<th>${x[1]}</th>`).join('') + (vRem ? '<th>Remarques</th>' : '') + '</tr>';
   const n = Math.max(plots.length, old ? old.length : 0);
   for (let i = 0; i < n; i++) {
     const p = plots[i], o = old ? old[i] : null;
-    if (!p) { h += `<tr><td>${i}</td><td></td><td class="chg" colspan="${cols.length}">Plot supprimé (était ${o.type}, badge ${o.tel})</td><td></td></tr>`; continue; }
+    if (!p) { h += `<tr><td>${i}</td>${vLot ? '<td></td>' : ''}<td class="chg" colspan="${Math.max(1, cols.length)}">Plot supprimé (était ${o.type}, badge ${o.tel})</td>${vRem ? '<td></td>' : ''}</tr>`; continue; }
     const w = checks(p, plots, i);
     const cl = [p.badge === hl ? 'hl' : '', doneSet(current).has(i) ? 'ok' : '', guide && i === nextExpected() ? 'next' : ''].join(' ').trim();
-    h += `<tr data-i="${i}"${cl ? ` class="${cl}"` : ''}><td>${i}</td><td class="lotc">${lotCase(s, current, i)}</td>`;
+    h += `<tr data-i="${i}"${cl ? ` class="${cl}"` : ''}><td>${i}</td>${vLot ? `<td class="lotc">${lotCase(s, current, i)}</td>` : ''}`;
     for (const [k] of cols) {
       let cls = w[k] ? 'warn' : '', val = p[k] === '' ? '' : p[k];
       const charg = k === 'type' && i > 0 && i === chargementDe(plots);
@@ -347,7 +358,7 @@ function render() {
       }
       h += `<td class="${cls}">${val}${charg ? '<div class="charg">chargement cuisine</div>' : ''}</td>`;
     }
-    h += `<td class="rem">${Object.values(w).join(' · ')}${old && !o ? 'Plot ajouté' : ''}</td></tr>`;
+    h += (vRem ? `<td class="rem">${Object.values(w).join(' · ')}${old && !o ? 'Plot ajouté' : ''}</td>` : '') + '</tr>';
   }
   h += '</table>';
   if (c) {
@@ -357,12 +368,21 @@ function render() {
   }
   const nd = doneSet(current).size;
   h = `<div class="prog"><span>Nom du circuit ${current} : <input id="cName" class="cname" placeholder="ex. Vaches laitières" value="${esc(cName(current))}"></span></div>`
-    + `<div class="prog"><span>Touche une ligne pour la cocher : <b>${nd} / ${plots.length}</b> plots vérifiés</span>${nd ? '<button id="btnReset">Tout décocher</button>' : ''}</div>` + h;
+    + `<div class="prog"><span>Touche une ligne pour la cocher : <b>${nd} / ${plots.length}</b> plots vérifiés</span>${nd ? '<button id="btnReset">Tout décocher</button>' : ''}`
+    + `<span class="colsw"><button id="btnCols">Colonnes ▾</button><div id="colsBox" class="hidden">${COLONNES.map(([k, t]) => `<label><input type="checkbox" data-col="${k}"${vis.has(k) ? ' checked' : ''}> ${t}</label>`).join('')}</div></span></div>` + h;
   document.getElementById('panel').innerHTML = h;
   document.getElementById('cName').onchange = e => { const v = e.target.value.trim(); setMeta(x => { x.circuits = x.circuits || {}; x.circuits[current] = v; }); render(); };
   document.querySelectorAll('#panel tr[data-i]').forEach(tr => tr.onclick = () => { toggleDone(current, +tr.dataset.i); render(); });
   renderGuide();
   carteRendu();
+  // choix des colonnes, retenu sur cet appareil
+  document.getElementById('btnCols').onclick = e => { e.stopPropagation(); document.getElementById('colsBox').classList.toggle('hidden'); };
+  document.querySelectorAll('#colsBox input').forEach(x => x.onchange = () => {
+    const v = [...document.querySelectorAll('#colsBox input:checked')].map(y => y.dataset.col);
+    try { localStorage.setItem('owColonnes', JSON.stringify(v)); } catch (e) {}
+    render();
+    document.getElementById('colsBox').classList.remove('hidden');
+  });
   const rb = document.getElementById('btnReset');
   if (rb) rb.onclick = () => { if (confirm('Décocher tous les plots du circuit ' + current + ' ?')) { setDone(current, []); render(); } };
 }
