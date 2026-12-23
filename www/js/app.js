@@ -327,7 +327,8 @@ function render() {
     carteRendu();   // la carte se range aussi : rien n'est dessiné pour un circuit masqué
     return;
   }
-  document.getElementById('tabs').classList.toggle('hidden', vue === 'lots');
+  document.getElementById('tabs').classList.toggle('hidden', vue === 'lots' || vue === 'aide');
+  if (vue === 'aide') { document.getElementById('panel').innerHTML = aideHtml(); renderGuide(); carteRendu(); return; }
   if (vue === 'lots') {
     document.getElementById('panel').innerHTML = lotsHtml(s);
     document.querySelectorAll('#panel tr[data-c]').forEach(tr => tr.onclick = () => {
@@ -715,3 +716,44 @@ document.getElementById('lienAccueil').onclick = e => {
   if (!document.body.classList.contains('accueil')) document.getElementById('btnHome').click();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 };
+
+// Onglet Aide : mode d'emploi de l'outil
+function aideHtml() {
+  const pc = typeof peutEditer !== 'undefined' && peutEditer;
+  return `<div class="aide">
+  <h2>Mode d'emploi</h2>
+  <details open><summary>Le tableau des plots</summary><ul>
+    <li>Un onglet par circuit. Le nombre entre parenthèses est le nombre de plots, ⚠ le nombre de points à vérifier.</li>
+    <li>Les cases orange signalent un réglage inhabituel à vérifier, pas forcément une erreur. Le détail est dans la colonne Remarques.</li>
+    <li>« Filtres » choisit les colonnes affichées. Le choix est retenu sur cet appareil : pratique pour que le tableau tienne sur l'écran du téléphone.</li>
+    <li>Touche une ligne pour cocher le plot comme vérifié. Les coches restent sur ce téléphone.</li>
+    <li>« Comparer avec » une autre sauvegarde montre en rouge ce qui a changé, l'ancienne valeur barrée.</li>
+  </ul></details>
+  <details><summary>Le tour guidé et le scan NFC</summary><ul>
+    <li>« Tour guidé » indique le prochain plot à vérifier, dans l'ordre du circuit.</li>
+    <li>Dans l'appli, « Scanner NFC » lit les badges : pose le dos du téléphone sur le plot. La bannière verte en bas montre le dernier plot lu.</li>
+    <li>Un badge absent du wagon est signalé tout de suite.</li>
+  </ul></details>
+  <details><summary>La carte des circuits${pc ? '' : ' (dessin sur ordinateur)'}</summary>
+    ${pc ? '' : '<p>Les circuits se dessinent et se calent sur ordinateur, dans la version web. Sur le téléphone, la carte est en lecture seule.</p>'}
+    ${document.getElementById('aideCarte').innerHTML}
+    <p>La case « Carte des circuits » du wagon, décochée, retire la carte de l'outil et du PDF.</p>
+  </details>
+  <details><summary>Les lots</summary><ul>
+    <li>L'onglet Lots liste tous les lots du wagon : circuit, plot de début et plot de fin.</li>
+    <li>Touche un lot pour ouvrir le tableau de son circuit à cet endroit.</li>
+    <li>Le plot de chargement par la cuisine est repéré automatiquement : c'est l'attente la plus longue parmi les deux premiers plots d'attente après la station.</li>
+  </ul></details>
+  <details><summary>Les exports</summary><ul>
+    <li>« Exporter Excel » : un onglet par circuit, tous les plots et les lots.</li>
+    <li>« Exporter PDF » (sur ordinateur) : la ferme, une page de carte et un tableau par circuit, puis les lots.</li>
+  </ul></details>
+  <details><summary>Le compte et la synchro</summary><ul>
+    <li>Tous les comptes voient les mêmes wagons. Une modification part toute seule vers les autres appareils, et l'outil rattrape la synchro au retour du réseau.</li>
+    <li>« Retirer » un wagon le retire pour tout le monde.</li>
+    <li>Mot de passe oublié : sur l'écran de connexion, tape ton mail puis « Mot de passe oublié ? ».</li>
+    <li>Les sauvegardes laissées sur OneDrive ne s'ouvrent pas : copie d'abord le dossier sur l'appareil.</li>
+    <li>L'appli et ses mises à jour se téléchargent avec Google Chrome.</li>
+  </ul></details>
+  </div>`;
+}

@@ -457,6 +457,8 @@ function majOutils() {
   $('cMes').textContent = modeMesure ? 'Fin de la mesure' : 'Mesurer';
   $('cMes').classList.toggle('hidden', estPlan(carteFond));
   $('mesBox').classList.toggle('hidden', !modeMesure || estPlan(carteFond));
+  $('cAide').classList.toggle('hidden', !peutEditer);
+  $('vAide').classList.toggle('on', vue === 'aide');
   $('cEdit').textContent = edition ? 'Fini' : (fil.length ? 'Modifier le circuit' : 'Dessiner le circuit');
   $('cUndo').classList.toggle('hidden', !annul.length);
   const nbAncres = Object.keys(cc.ancres || {}).length;
@@ -505,7 +507,7 @@ function dessinerMesure() {
     bulle = L.tooltip({ permanent: true, direction: 'top', className: 'mesbulle', offset: [0, -6] }).setLatLng(mesure.a).setContent('');
     mesCalque.addLayer(bulle);
     majLigne();
-  } else $('mesTxt').textContent = mesure.a ? 'Clique le deuxième point.' : 'Clique deux points sur la photo. Zoome autant que nécessaire : les points restent à leur place, et tu peux les tirer pour ajuster.';
+  } else $('mesTxt').textContent = mesure.a ? 'Clique le deuxième point.' : 'Clique deux points sur la photo, aux deux bouts d\'une distance que tu as mesurée au ruban (au moins 20 à 30 m, repères visibles au sol). Zoome autant que nécessaire : les points restent à leur place, et tu peux les tirer pour ajuster.';
   $('mesTare').classList.toggle('hidden', !(mesure.a && mesure.b));
   majEtatTare();
 }
@@ -543,6 +545,7 @@ function carteRendu() {
   const voirCarte = vue === 'carte' && !masque;
   $('vTab').classList.toggle('on', vue === 'table');
   $('vLots').classList.toggle('on', vue === 'lots');
+  $('vAide').classList.toggle('on', vue === 'aide');
   $('vCarte').classList.toggle('on', vue === 'carte');
   $('panel').classList.toggle('hidden', voirCarte);
   $('carteBox').classList.toggle('hidden', !voirCarte);
@@ -571,6 +574,8 @@ if (!peutEditer) $('btnPdf').classList.add('hidden');
 
 $('vTab').onclick = () => { vue = 'table'; edition = false; render(); };
 $('vLots').onclick = () => { vue = 'lots'; edition = false; render(); };
+$('vAide').onclick = () => { vue = 'aide'; edition = false; modeMesure = false; render(); };
+$('lienAide').onclick = e => { e.preventDefault(); vue = 'aide'; edition = false; modeMesure = false; render(); $('vAide').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
 $('vCarte').onclick = () => { vue = 'carte'; render(); $('vCarte').scrollIntoView({ block: 'start', behavior: 'smooth' }); };
 $('cEdit').onclick = () => { modeEdition(!edition); render(); };
 $('cUndo').onclick = annuler;

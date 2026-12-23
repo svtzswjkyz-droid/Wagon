@@ -344,3 +344,21 @@ body.verrou { overflow:hidden; }
 #cMes.on { background:#ffd400; color:#111; }
 
 .prog.gauche { justify-content:flex-start; gap:14px; flex-wrap:wrap; }
+
+/* mode d'emploi de la carte (PC) */
+.caide { background:#fff; border:1px solid #d6dcea; border-radius:8px; padding:8px 14px; margin:6px 0; font-size:14px; line-height:1.45; }
+.caide.hidden { display:none; }
+.caide summary { cursor:pointer; font-weight:bold; color:var(--bleu); }
+.caide ol, .caide ul { margin:8px 0; padding-left:22px; }
+.caide li { margin:4px 0; }
+.caide p { margin:10px 0 2px; }
+
+/* onglet Aide */
+.aide { max-width:900px; font-size:15px; line-height:1.5; }
+.aide h2 { color:var(--bleu); margin:4px 0 12px; }
+.aide details { background:#fff; border:1px solid #d6dcea; border-radius:8px; padding:10px 16px; margin-bottom:10px; }
+.aide summary { cursor:pointer; font-weight:bold; color:var(--bleu); font-size:16px; }
+.aide ol, .aide ul { padding-left:22px; margin:8px 0; }
+.aide li { margin:5px 0; }
+.caide-lien { font-size:13px; color:var(--gris); margin:4px 0; }
+.caide-lien.hidden { display:none; }

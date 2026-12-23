@@ -65,7 +65,7 @@
       <div id="guide" class="hidden"></div>
       <div id="nfcRes"></div>
     </div>
-    <div class="vue"><button id="vTab" class="on">Tableau</button><button id="vCarte">Carte</button><button id="vLots">Lots</button></div>
+    <div class="vue"><button id="vTab" class="on">Tableau</button><button id="vCarte">Carte</button><button id="vLots">Lots</button><button id="vAide">Aide</button></div>
     <div class="tabs" id="tabs"></div>
     <div class="panel" id="panel"></div>
     <div class="panel hidden" id="carteBox">
@@ -82,6 +82,7 @@
         <button id="cEff" class="small del hidden">Effacer le circuit</button>
         <button id="cMes">Mesurer</button>
       </div>
+      <p id="cAide" class="caide-lien">Besoin d'aide pour dessiner ou caler un circuit ? Ouvre l'onglet <a href="#" id="lienAide">Aide</a>.</p>
       <div id="mesBox" class="mesbox hidden">
         <span id="mesTxt">Clique deux points sur la photo. Zoome autant que nécessaire : les points restent à leur place, et tu peux les tirer pour ajuster.</span>
         <span id="mesTare" class="hidden">Distance réelle mesurée : <input id="mesReel" type="number" step="0.01" min="0.1" inputmode="decimal"> m <button id="mesOk">Tarer</button></span>
@@ -97,6 +98,23 @@
 </main>
 
 <div id="nfcBan" class="hidden"><span class="pulse"></span><span id="nfcBanTxt">Scan NFC actif : pose le téléphone sur un plot</span><button id="nfcBanStop">Arrêter</button></div>
+<template id="aideCarte"><ol>
+          <li><b>Trouver la ferme.</b> Colle les coordonnées GPS de la ferme, puis zoome sur la station du wagon.</li>
+          <li><b>Dessiner le circuit.</b> « Dessiner le circuit », puis clique le long du fil enterré en partant de la station, dans le sens du wagon. Pose un point à chaque virage. Maj+clic pour un angle vif. Le circuit se referme tout seul sur la station.</li>
+          <li><b>Ajuster le tracé.</b> Tire un point pour le déplacer, clique sur le circuit pour ajouter un point, clic droit sur un point pour le supprimer. Ctrl+Z annule.</li>
+          <li><b>Caler les plots Lot.</b> Tire le premier et le dernier plot de chaque lot à leur vraie place, le long de l'auge ou du cornadis. Un plot calé est entouré de noir et ne bouge plus. Les plots entre deux calages se répartissent tout seuls.</li>
+          <li><b>Caler aussi la station</b> et, si besoin, un plot dans un grand virage. Trois ou quatre calages par circuit suffisent en général.</li>
+          <li><b>Tarer avec une mesure au ruban.</b> « Mesurer », clique les deux bouts d'une distance connue, tape la distance mesurée sur place, puis « Tarer ».</li>
+        </ol>
+        <p><b>Conseils</b></p>
+        <ul>
+          <li>Sur la photo, tu vois les toits, pas les murs : le débord de toiture fait souvent 0,5 à 1 m. Cale les plots sur des repères visibles au sol (auge, cornadis, bord de dalle) plutôt que sur le bord du toit.</li>
+          <li>Pour la tare, mesure au moins 20 à 30 m, d'un bout à l'autre d'un même bâtiment ou d'une même auge, entre deux points que tu reconnais sur la photo.</li>
+          <li>Zoome au maximum avant de poser un point ou un calage : ils restent accrochés au terrain quand tu dézoomes.</li>
+          <li>Précision à attendre : 0,5 à 1 m dehors, 1 à 2 m sous les bâtiments. Assez pour voir qu'un plot Lot est le long d'une auge et pas dans un couloir.</li>
+          <li>Si un plot Lot tombe dans un couloir, ne redessine pas tout : cale simplement ce plot à sa place.</li>
+        </ul>
+      </template>
 <div id="qrBox" class="hidden"></div>
 <div id="qrScan" class="hidden"></div>
 <div id="zoom" class="hidden"><img alt="Plaque signalétique"></div>
