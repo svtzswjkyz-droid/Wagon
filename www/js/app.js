@@ -327,6 +327,7 @@ function render() {
     carteRendu();   // la carte se range aussi : rien n'est dessiné pour un circuit masqué
     return;
   }
+  document.getElementById('tabs').classList.toggle('hidden', vue === 'lots');
   if (vue === 'lots') {
     document.getElementById('panel').innerHTML = lotsHtml(s);
     document.querySelectorAll('#panel tr[data-c]').forEach(tr => tr.onclick = () => {
@@ -399,16 +400,16 @@ const lotBadges = (l, s) => s.circuits[l.circuit].slice(l.debut, l.fin + 1).map(
 function lotsHtml(s) {
   if (!s.lots) return '<div class="stop">Rouvre les fichiers .ims de ce wagon pour voir ses lots.</div>';
   if (!s.lots.length) return '<p>Aucun lot programmé.</p>';
-  let h = '';
-  for (const c of [...new Set(s.lots.map(l => l.circuit))].sort((a, b) => a - b)) {
-    h += `<h3>${esc(cLabel(c))}</h3><table class="lots"><tr><th>Lot</th><th>Du plot</th><th>Au plot</th><th></th></tr>`;
-    for (const l of s.lots.filter(l => l.circuit === c).sort((a, b) => a.debut - b.debut || a.n - b.n)) {
-      const rem = lotRemarques(l, s.lots, s);
-      h += `<tr data-c="${c}" data-p="${l.debut}"><td><b>Lot ${l.n}</b></td><td>${l.debut}</td><td>${l.fin}</td><td class="${rem.length ? 'warn' : ''}">${esc(rem.join(' · '))}</td></tr>`;
-    }
-    h += '</table>';
+  // un seul tableau pour tout le wagon : tous les circuits sont sur la même page
+  const tri = [...s.lots].sort((a, b) => a.circuit - b.circuit || a.debut - b.debut || a.n - b.n);
+  const avecRem = tri.some(l => lotRemarques(l, s.lots, s).length);
+  let h = `<table class="lots"><tr><th>Lot</th><th>Circuit</th><th>Du plot</th><th>Au plot</th>${avecRem ? '<th>Remarques</th>' : ''}</tr>`;
+  for (const l of tri) {
+    const rem = lotRemarques(l, s.lots, s);
+    h += `<tr data-c="${l.circuit}" data-p="${l.debut}"><td><b>Lot ${l.n}</b></td><td class="lc">${esc(cLabel(l.circuit))}</td><td>${l.debut}</td><td>${l.fin}</td>`
+      + (avecRem ? `<td class="${rem.length ? 'warn' : ''} rem">${esc(rem.join(' · '))}</td>` : '') + '</tr>';
   }
-  return h;
+  return h + '</table><p class="petit-gris">Touche un lot pour voir ses plots dans le tableau du circuit.</p>';
 }
 // Case "Lot" du tableau d'un circuit : début / fin des lots sur ce plot
 function lotCase(s, n, i) {

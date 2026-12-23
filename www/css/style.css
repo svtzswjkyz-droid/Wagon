@@ -323,3 +323,12 @@ body.verrou { overflow:hidden; }
 .panel table:not(.lots) th { padding:6px 10px; max-width:110px; line-height:1.2; }
 .panel table:not(.lots) td { padding:4px 10px; white-space:nowrap; }
 .panel table:not(.lots) td.rem { white-space:normal; min-width:180px; text-align:left; }
+
+/* page Lots : un seul tableau compact */
+.panel table.lots { width:auto; }
+.panel table.lots td, .panel table.lots th { padding:6px 14px; white-space:nowrap; }
+.panel table.lots td.lc { text-align:left; }
+.panel table.lots td.rem { white-space:normal; text-align:left; min-width:200px; }
+.panel table.lots tr[data-c] { cursor:pointer; }
+.petit-gris { color:var(--gris); font-size:13px; }
+#tabs.hidden { display:none; }
