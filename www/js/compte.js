@@ -259,9 +259,9 @@ function authCreation() {
   if (FB_EMU) FB.connectAuthEmulator(fbAuthCreation, 'http://127.0.0.1:9099', { disableWarnings: true });
   return fbAuthCreation;
 }
-function mailBienvenue(mail) {
-  const sujet = 'Ton accès OptiWagon';
-  const corps = `Bonjour,
+const SUJET_BIENVENUE = 'Ton accès OptiWagon';
+function texteBienvenue(mail) {
+  return `Bonjour,
 
 Ton compte OptiWagon est créé.
 
@@ -274,7 +274,25 @@ Sur téléphone Android : ${URL_APK_COURT} (lien à ouvrir dans Chrome)
 Même identifiant et même mot de passe sur les deux.
 
 Bonne journée`;
-  location.href = `mailto:${encodeURIComponent(mail)}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
+}
+function lienBienvenue(mail) {
+  return `mailto:${encodeURIComponent(mail)}?subject=${encodeURIComponent(SUJET_BIENVENUE)}&body=${encodeURIComponent(texteBienvenue(mail))}`;
+}
+// Mail de bienvenue affiché dans la page : à ouvrir dans la messagerie, ou à copier dans Outlook
+function panneauBienvenue(mail) {
+  const z = document.getElementById('uBienv');
+  if (!z) return;
+  z.innerHTML = `<b>Mail de bienvenue pour ${esc(mail)}</b>
+    <p class="petit">À envoyer depuis ta messagerie. Si elle ne s'ouvre pas, copie le texte et colle-le dans un nouveau mail Outlook.</p>
+    <div class="ub-obj">Objet : ${esc(SUJET_BIENVENUE)}</div>
+    <textarea readonly rows="12">${esc(texteBienvenue(mail))}</textarea>
+    <div class="ub-btn"><a class="btn" href="${lienBienvenue(mail)}">Ouvrir dans ma messagerie</a><button id="ubCopier">Copier le texte</button></div>`;
+  z.classList.remove('hidden');
+  document.getElementById('ubCopier').onclick = async () => {
+    try { await navigator.clipboard.writeText(texteBienvenue(mail)); document.getElementById('ubCopier').textContent = 'Texte copié'; }
+    catch (e) { z.querySelector('textarea').select(); document.execCommand('copy'); }
+  };
+  z.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 async function ajouterUtilisateur(mail) {
   const a2 = authCreation();
@@ -298,9 +316,10 @@ async function montrerUtilisateurs() {
     <p>Toutes ces adresses voient et modifient les mêmes wagons.</p>
     <form id="uAjout" class="uajout"><input id="uMail" type="email" placeholder="prenom.nom@delaval.com" required><button>Ajouter</button></form>
     <p id="uMsg"></p>
+    <div id="uBienv" class="ubienv hidden"></div>
     <table><thead><tr><th>Adresse</th><th>Rôle</th><th>Ajouté le</th><th></th></tr></thead><tbody>${liste.map(u => `<tr><td>${esc(u.mail)}</td>
       <td>${u.role === 'admin' ? 'Administrateur' : 'Technicien'}</td><td>${u.at ? new Date(u.at).toLocaleDateString('fr-FR') : ''}</td>
-      <td>${u.mail === moi ? '' : `<button class="del" data-retirer="${esc(u.mail)}">Retirer l'accès</button>`}</td></tr>`).join('')}</tbody></table>
+      <td class="uact">${u.mail === moi ? '' : `<button class="lien" data-bienv="${esc(u.mail)}">Mail de bienvenue</button><button class="lien" data-mdp="${esc(u.mail)}">Renvoyer le mail du mot de passe</button><button class="del" data-retirer="${esc(u.mail)}">Retirer l'accès</button>`}</td></tr>`).join('')}</tbody></table>
     <div class="qrb"><button id="qrClose">Fermer</button></div></div>`;
   document.getElementById('qrClose').onclick = () => box.classList.add('hidden');
   const msg = t => { document.getElementById('uMsg').textContent = t; };
@@ -313,10 +332,15 @@ async function montrerUtilisateurs() {
     try {
       await ajouterUtilisateur(mail);
       await montrerUtilisateurs();
-      document.getElementById('uMsg').textContent = `Compte créé pour ${mail}. Le mail pour choisir le mot de passe est parti. Ta messagerie s'ouvre avec le mail de bienvenue : il ne reste qu'à l'envoyer.`;
-      mailBienvenue(mail);
+      document.getElementById('uMsg').textContent = `Compte créé pour ${mail}. Firebase lui a envoyé le mail pour choisir son mot de passe. Envoie-lui maintenant le mail de bienvenue ci-dessous.`;
+      panneauBienvenue(mail);
     } catch (x) { msg('Impossible de créer ce compte : ' + (x && (x.code || x.message) || x)); }
   };
+  box.querySelectorAll('[data-bienv]').forEach(b => b.onclick = () => panneauBienvenue(b.dataset.bienv));
+  box.querySelectorAll('[data-mdp]').forEach(b => b.onclick = async () => {
+    try { await FB.sendPasswordResetEmail(fbAuth, b.dataset.mdp); msg(`Mail du mot de passe renvoyé à ${b.dataset.mdp} (expéditeur noreply@optiwagon.firebaseapp.com).`); }
+    catch (x) { msg('Envoi impossible : ' + (x && (x.code || x.message) || x)); }
+  });
   box.querySelectorAll('[data-retirer]').forEach(b => b.onclick = async () => {
     const mail = b.dataset.retirer;
     if (!confirm(`Retirer l'accès de ${mail} ? Cette personne ne verra plus aucun wagon.`)) return;
