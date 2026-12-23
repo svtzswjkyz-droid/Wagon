@@ -4,14 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OptiWagon - téléchargement de l'appli Android</title>
-<meta http-equiv="refresh" content="0; url=https://github.com/svtzswjkyz-droid/Wagon/releases/download/apk/OptiWagon.apk">
-<style>body{font-family:Arial,sans-serif;background:#1F3FA6;color:#fff;text-align:center;padding:40px 20px}a{color:#FFD400;font-weight:bold}</style>
+<style>
+body{font-family:Arial,sans-serif;background:#1F3FA6;color:#fff;text-align:center;padding:40px 20px;margin:0}
+a.btn{display:inline-block;background:#fff;color:#1F3FA6;font-weight:bold;padding:14px 22px;border-radius:10px;text-decoration:none;margin:8px}
+p{max-width:420px;margin:12px auto;line-height:1.4}
+.petit{font-size:13px;opacity:.85}
+</style>
 </head>
 <body>
 <img src="../img/logo.svg" width="80" height="80" alt="">
 <h1>OptiWagon</h1>
-<p>Le téléchargement de l'appli démarre…</p>
-<p>Ensuite, ouvre le fichier OptiWagon.apk et appuie sur Installer.</p>
-<p>Rien ne se passe ? <a href="https://github.com/svtzswjkyz-droid/Wagon/releases/download/apk/OptiWagon.apk">Télécharger l'appli</a></p>
+<p id="msg">Le téléchargement de l'appli démarre…</p>
+<p><a class="btn" id="dl" href="https://github.com/svtzswjkyz-droid/Wagon/releases/download/apk/OptiWagon.apk">Télécharger l'appli</a></p>
+<p class="petit">Ensuite, ouvre le fichier OptiWagon.apk et appuie sur Installer.</p>
+<script>
+// Sur les téléphones pros, Edge (ou un autre navigateur) bloque souvent le téléchargement :
+// on bascule dans Chrome, qui lance ensuite le téléchargement.
+(function () {
+  var APK = 'https://github.com/svtzswjkyz-droid/Wagon/releases/download/apk/OptiWagon.apk';
+  var ua = navigator.userAgent;
+  var android = /Android/i.test(ua);
+  var autre = /EdgA|SamsungBrowser|OPR|Firefox|YaBrowser|Brave|MiuiBrowser|wv\)/i.test(ua) || !/Chrome\//.test(ua);
+  if (android && autre) {
+    var chrome = 'intent://svtzswjkyz-droid.github.io/Wagon/apk/#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(APK) + ';end';
+    document.getElementById('msg').textContent = "Ouverture dans Chrome… Si rien ne se passe, copie l'adresse de cette page dans Chrome.";
+    var b = document.getElementById('dl');
+    b.textContent = 'Ouvrir dans Chrome';
+    b.href = chrome;
+    location.href = chrome;
+  } else {
+    location.href = APK;
+  }
+})();
+</script>
 </body>
 </html>
