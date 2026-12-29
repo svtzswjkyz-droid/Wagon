@@ -73,7 +73,7 @@
         <select id="cFond" aria-label="Fond de carte"></select>
         <input id="cPlanIn" type="file" accept="image/*" class="hidden">
         <button id="cPlanDel" class="small del hidden">Retirer ce plan</button>
-        <span id="cIgn" class="crow"><input id="cQ" placeholder="Coordonnées GPS de la ferme (49.23, 0.01)"><button id="cGo">Aller</button></span>
+        <span id="cIgn" class="crow"><input id="cQ" placeholder="Adresse, lieu-dit ou coordonnées GPS de la ferme"><button id="cGo">Aller</button></span>
       </div>
       <div class="crow" id="cOutils">
         <button id="cEdit">Dessiner le circuit</button>
@@ -100,7 +100,7 @@
 
 <div id="nfcBan" class="hidden"><span class="pulse"></span><span id="nfcBanTxt">Scan NFC actif : pose le téléphone sur un plot</span><button id="nfcBanStop">Arrêter</button></div>
 <template id="aideCarte"><ol>
-          <li><b>Trouver la ferme.</b> Colle les coordonnées GPS de la ferme, puis zoome sur la station du wagon.</li>
+          <li><b>Trouver la ferme.</b> Tape l'adresse, le lieu-dit ou la commune de la ferme (ou colle ses coordonnées GPS), puis zoome sur la station du wagon.</li>
           <li><b>Dessiner le circuit.</b> « Dessiner le circuit », puis clique le long du fil enterré en partant de la station, dans le sens du wagon. Pose un point à chaque virage. Maj+clic pour un angle vif. Le circuit se referme tout seul sur la station.</li>
           <li><b>Ajuster le tracé.</b> Tire un point pour le déplacer, clique sur le circuit pour ajouter un point, clic droit sur un point pour le supprimer. Ctrl+Z annule.</li>
           <li><b>Caler les plots Lot.</b> Tire le premier et le dernier plot de chaque lot à leur vraie place, le long de l'auge ou du cornadis. Un plot calé est entouré de noir et ne bouge plus. Les plots entre deux calages se répartissent tout seuls.</li>

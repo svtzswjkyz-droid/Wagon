@@ -394,3 +394,9 @@ body.verrou { overflow:hidden; }
   .dist table.lots .rem { display:none; }
   .remtel { display:block; color:#b9770e; font-size:12px; white-space:normal; }
 }
+
+/* résultats de la recherche d'adresse (carte PC) */
+#cIgn { position:relative; }
+.cres { position:absolute; top:100%; left:0; z-index:1200; background:#fff; border:1px solid #c9d1e6; border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.15); min-width:340px; max-width:520px; margin-top:4px; overflow:hidden; }
+.cres button { display:block; width:100%; text-align:left; background:#fff; border:0; border-bottom:1px solid #eef1f7; padding:9px 12px; font-size:14px; color:#1d2433; cursor:pointer; border-radius:0; }
+.cres button:hover { background:#eef2fb; }

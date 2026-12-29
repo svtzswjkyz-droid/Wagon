@@ -417,7 +417,7 @@ function majMessage(s, g) {
   if (edition) msg = (g && g.fil.length ? '' : 'Pars de la station : ')
     + 'clic = point du circuit dans le sens du wagon · Maj+clic = angle vif · clic sur le circuit = point ajouté · clic droit sur un point = supprimé · plot tiré à sa vraie place = plot calé (les plots entre deux calages se répartissent) · clic droit sur un plot calé = décalé · Ctrl+Z annule.';
   else if (!g || g.fil.length < 2) msg = peutEditer
-    ? (plan ? 'Touche « Dessiner le circuit » pour dessiner le parcours du wagon sur le plan.' : 'Colle les coordonnées GPS de la ferme, zoome sur la station puis « Dessiner le circuit ».')
+    ? (plan ? 'Touche « Dessiner le circuit » pour dessiner le parcours du wagon sur le plan.' : 'Tape l\'adresse ou le lieu-dit de la ferme (ou ses coordonnées GPS), zoome sur la station puis « Dessiner le circuit ».')
     : 'Ce circuit n\'est pas encore dessiné. Il se dessine sur ordinateur, dans la version web.';
   $('cMsg').textContent = msg.trim();
   $('cMsg').classList.toggle('hidden', !msg.trim());
@@ -644,15 +644,46 @@ function lireCoord(txt) {
   const lat = +m[1], lng = +m[2];
   return lat > -90 && lat < 90 && lng > -180 && lng < 180 ? [lat, lng] : null;
 }
-function chercher() {
+// Recherche : coordonnées GPS, ou adresse / lieu-dit / commune (service d'adresses de l'IGN)
+async function geocoder(q) {
+  const base = 'https://data.geopf.fr/geocodage/search?limit=6&q=' + encodeURIComponent(q);
+  const lire = u => fetch(u).then(r => r.ok ? r.json() : { features: [] }).catch(() => ({ features: [] }));
+  const [adr, poi] = await Promise.all([lire(base), lire(base + '&index=poi')]);
+  const vus = new Set(), res = [];
+  for (const f of [...(adr.features || []), ...(poi.features || [])]) {
+    const p = f.properties || {}, g = f.geometry && f.geometry.coordinates;
+    if (!g) continue;
+    const nom = p.label || [p.toponym || (p.name && [].concat(p.name)[0]), p.city && [].concat(p.city)[0], p.postcode && [].concat(p.postcode)[0]].filter(Boolean).join(', ');
+    if (!nom || vus.has(nom)) continue;
+    vus.add(nom); res.push({ nom, ll: [g[1], g[0]], zoom: p.type === 'municipality' ? 15 : 18 });
+  }
+  return res.slice(0, 8);
+}
+function fermerResultats() { const b = $('cRes'); if (b) b.remove(); }
+async function chercher() {
   const q = $('cQ').value.trim();
+  fermerResultats();
   if (!q) return;
   const ll = lireCoord(q);
-  if (!ll) { alert('Colle des coordonnées GPS, par exemple 49.2345, 0.0123 (dans Google Maps : appui long sur la ferme, puis copier les chiffres).'); return; }
-  carte.setView(ll, 18);
+  if (ll) { carte.setView(ll, 18); return; }
+  $('cGo').disabled = true; $('cGo').textContent = '…';
+  const res = await geocoder(q);
+  $('cGo').disabled = false; $('cGo').textContent = 'Aller';
+  if (!res.length) { alert('Rien trouvé pour « ' + q + ' ». Essaie « lieu-dit, commune », le nom de la commune, ou colle des coordonnées GPS (clic droit sur la ferme dans Google Maps).'); return; }
+  if (res.length === 1) { carte.setView(res[0].ll, res[0].zoom); return; }
+  const box = document.createElement('div');
+  box.id = 'cRes'; box.className = 'cres';
+  res.forEach(r => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = r.nom;
+    b.onclick = () => { fermerResultats(); carte.setView(r.ll, r.zoom); };
+    box.appendChild(b);
+  });
+  $('cIgn').appendChild(box);
 }
 $('cGo').onclick = chercher;
-$('cQ').onkeydown = e => { if (e.key === 'Enter') chercher(); };
+document.addEventListener('click', e => { if (!e.target.closest('#cIgn')) fermerResultats(); });
+$('cQ').onkeydown = e => { if (e.key === 'Enter') chercher(); if (e.key === 'Escape') fermerResultats(); };
 
 // Ancien suivi de position (bouton retiré) : arrêt propre si besoin
 function stopGps() {
