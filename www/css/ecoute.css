@@ -1,0 +1,26 @@
+/* page Écoute CAN */
+#btnCo { font-size:14px; padding:10px 16px; }
+.ec-etats { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+.ec-etats > div { background:#fff; border-radius:6px; padding:10px 14px; flex:1 1 130px; }
+.ec-etats small { display:block; color:var(--gris); font-size:12px; margin-bottom:2px; }
+.ec-etats b { font-size:15px; font-variant-numeric:tabular-nums; }
+.ec-bloc { background:#fff; border-radius:6px; padding:12px 14px; margin-bottom:12px; }
+.ec-bloc h2 { font-size:16px; margin:0 0 10px; display:flex; align-items:center; gap:10px; }
+.ec-bloc summary { font-size:16px; font-weight:bold; cursor:pointer; }
+.ec-bloc p, .ec-bloc li { font-size:14px; line-height:1.45; }
+.ec-ligne { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; font-size:14px; }
+.ec-ligne button { background:var(--clair); min-height:42px; font-size:14px; }
+.ec-ligne input { flex:1 1 220px; font-size:16px; padding:9px; border:1px solid #c5cce0; border-radius:6px; }
+.ec-ligne .ec-rec { background:#1e8449; color:#fff; font-size:15px; padding:10px 18px; }
+.ec-ligne .ec-rec.on { background:var(--rouge); }
+#btnEvt, #btnInst { background:var(--bleu); color:#fff; }
+.ec-coche { display:block; margin:10px 0; font-size:15px; }
+.ec-table { overflow-x:auto; }
+.ec-table td { font-variant-numeric:tabular-nums; }
+.ec-table td:first-child, .ec-table td:last-child, .ec-direct { font-family:Consolas, "Courier New", monospace; }
+.ec-table td:last-child { text-align:left; white-space:nowrap; }
+.ec-table i { font-style:normal; color:var(--rouge); font-weight:bold; }
+.ec-direct { height:260px; overflow:auto; margin:0; font-size:12.5px; line-height:1.45; background:#f4f6fa; padding:8px; border-radius:4px; }
+.ec-cap { display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:14px; padding:8px 0; border-top:1px solid #dde2ee; }
+.ec-cap span { flex:1 1 220px; }
+#alerte { margin-bottom:12px; }

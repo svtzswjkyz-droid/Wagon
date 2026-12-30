@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Écoute CAN - OptiWagon</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/ecoute.css">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+</head>
+<body>
+<header>
+  <a href="./" class="marque" title="Accueil"><img src="img/logo.svg" class="logo" alt=""><h1>Écoute CAN</h1></a>
+  <button id="btnCo" class="vbtn">Connecter la carte</button>
+</header>
+<main>
+  <div id="incompatible" class="stop hidden">Cette page marche seulement sur un ordinateur, avec Google Chrome (ou Edge). Ce navigateur ne sait pas parler à la carte par USB.</div>
+  <div id="alerte" class="stop hidden" role="alert"></div>
+
+  <div class="ec-etats">
+    <div><small>Carte</small><b id="eCarte">non connectée</b></div>
+    <div><small>Bus CAN</small><b id="eBus">-</b></div>
+    <div><small>Trames</small><b id="eTrames">0</b></div>
+    <div><small>Erreurs de bus</small><b id="eErr">-</b></div>
+    <div><small>Trames perdues</small><b id="ePerdues">-</b></div>
+    <div><small>GPS</small><b id="eGps">-</b></div>
+  </div>
+
+  <section class="ec-bloc">
+    <h2>Enregistrement</h2>
+    <div class="ec-ligne">
+      <button id="btnRec" class="ec-rec" disabled>Démarrer l'enregistrement</button>
+      <span id="recEtat">Connecte d'abord la carte.</span>
+    </div>
+    <form id="fEvt" class="ec-ligne">
+      <label for="evt">Événement</label>
+      <input id="evt" autocomplete="off" maxlength="200" placeholder="départ, plot 1, arrêt…" disabled>
+      <button id="btnEvt" disabled>Noter</button>
+      <button type="button" class="ec-rapide" data-evt="départ" disabled>Départ</button>
+      <button type="button" class="ec-rapide" id="btnPlot" disabled>Plot 1</button>
+      <button type="button" class="ec-rapide" data-evt="arrivée à la station" disabled>Arrivée</button>
+    </form>
+    <ul id="evts" class="list"></ul>
+    <div id="captures"></div>
+  </section>
+
+  <section class="ec-bloc">
+    <h2>Trames par ID <button id="btnZero" class="small">Remettre à zéro</button></h2>
+    <div class="ec-table"><table>
+      <thead><tr><th>ID</th><th>Format</th><th>Trames</th><th>Par seconde</th><th>Longueur</th><th>Dernières données</th></tr></thead>
+      <tbody id="ids"><tr><td colspan="6">Aucune trame reçue.</td></tr></tbody>
+    </table></div>
+    <p class="note">Les octets en rouge ont changé depuis la trame précédente du même ID.</p>
+  </section>
+
+  <section class="ec-bloc">
+    <h2>En direct <button id="btnPause" class="small">Figer</button></h2>
+    <pre id="direct" class="ec-direct"></pre>
+  </section>
+
+  <details class="ec-bloc" id="install">
+    <summary>Installer le programme sur la carte</summary>
+    <p><b>À faire au bureau, avant de brancher quoi que ce soit au wagon.</b> Le programme d'origine de la carte n'est pas en écoute seule : il peut envoyer des trames.</p>
+    <ol>
+      <li>Débranche la carte de tout le reste : bus CAN et alimentation 24 V.</li>
+      <li>Branche la carte à l'ordinateur avec le câble USB-C.</li>
+      <li>Clique sur « Installer » et choisis la carte dans la liste (« USB JTAG/serial debug unit »).</li>
+      <li>À la fin, débranche puis rebranche l'USB, et clique sur « Connecter la carte ».</li>
+    </ol>
+    <label class="ec-coche"><input type="checkbox" id="okDebranche"> La carte est débranchée du wagon et du 24 V</label>
+    <div class="ec-ligne"><button id="btnInst" disabled>Installer</button><progress id="instBarre" max="100" value="0" class="hidden"></progress><span id="instEtat"></span></div>
+    <p class="note">Si l'installation ne démarre pas : garde BOOT appuyé, appuie sur RESET, relâche RESET, relâche BOOT, puis recommence.</p>
+  </details>
+</main>
+<script src="js/ecoute.js"></script>
+</body>
+</html>

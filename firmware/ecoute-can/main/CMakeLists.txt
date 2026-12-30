@@ -1,0 +1,11 @@
+set(sources "main.c" "nmea.c" "debit.c")
+if(ESSAI_QEMU)
+    list(APPEND sources "../tests/faux_materiel.c")
+endif()
+idf_component_register(SRCS ${sources} PRIV_REQUIRES driver esp_timer)
+if(ESSAI_QEMU)
+    foreach(f twai_driver_install twai_start twai_stop twai_driver_uninstall twai_receive twai_get_status_info
+              usb_serial_jtag_driver_install usb_serial_jtag_is_connected usb_serial_jtag_write_bytes)
+        target_link_options(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=${f}")
+    endforeach()
+endif()

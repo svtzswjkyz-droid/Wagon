@@ -1,0 +1,13 @@
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+CONFIG_FREERTOS_HZ=1000
+# L'USB de la carte est celui de la puce (pas de convertisseur série)
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+# Aucun message système mélangé aux données
+CONFIG_LOG_DEFAULT_LEVEL_NONE=y
+CONFIG_BOOTLOADER_LOG_LEVEL_NONE=y
+# Écoute seule : correction Espressif indispensable. Sans elle, le contrôleur
+# envoie des bits dominants sur le bus dès qu'il voit une erreur.
+CONFIG_TWAI_ERRATA_FIX_LISTEN_ONLY_DOM=y
+CONFIG_TWAI_ISR_IN_IRAM=y

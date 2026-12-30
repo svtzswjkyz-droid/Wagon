@@ -227,5 +227,7 @@ const URL_APK_COURT = 'https://svtzswjkyz-droid.github.io/Wagon/apk';
     box.innerHTML = `<div><b>Appli Android</b> (scan NFC, tour guidé) : <a href="${URL_APK}">télécharger l'APK</a>
       <br><small>${peutEditer ? 'ou scanne ce code avec le téléphone. ' : ''}À ouvrir avec Google Chrome.</small></div>
       ${peutEditer ? `<img src="${qrImage(URL_APK_COURT, 240)}" alt="QR code de téléchargement de l'appli">` : ''}`;
+    // écoute du bus CAN : PC avec Chrome seulement (Web Serial)
+    if ('serial' in navigator && !/Android/i.test(navigator.userAgent)) box.insertAdjacentHTML('beforebegin', '<div class="liens"><div><b>Écoute CAN</b> (enregistrer ce qui passe sur le bus du wagon) : <a href="ecoute.html">ouvrir la page</a></div></div>');
   }
 })();

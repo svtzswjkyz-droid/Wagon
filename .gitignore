@@ -1,3 +1,7 @@
 node_modules/
 *.keystore
 *.jks
+firmware/*/build/
+firmware/*/bq/
+firmware/*/sdkconfig
+firmware/*/sdkconfig.old
