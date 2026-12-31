@@ -42,8 +42,21 @@ function serieDe(f) {
   for (const x of parts) { const m = x.match(/ParametersSaves?_([0-9A-Fa-f]{6,})/); if (m) return m[1]; }
   return '';
 }
+// Un .zip de sauvegardes est déplié : ses fichiers .ims sont lus comme s'ils avaient été choisis un par un
+async function deplier(fileList) {
+  const out = [];
+  for (const f of [...fileList]) {
+    if (!/\.zip$/i.test(f.name)) { out.push(f); continue; }
+    try {
+      const z = XLSX.CFB.read(new Uint8Array(await f.arrayBuffer()), { type: 'array' });
+      for (const e of z.FileIndex) if (e.type === 2 && /\.ims$/i.test(e.name) && e.content)
+        out.push({ name: e.name, webkitRelativePath: f.webkitRelativePath || '', text: async () => new TextDecoder().decode(new Uint8Array(e.content)) });
+    } catch (err) { alert(f.name + " : impossible d'ouvrir ce fichier .zip."); }
+  }
+  return out;
+}
 async function loadFiles(fileList) {
-  const files = [...fileList].filter(f => /\.ims$/i.test(f.name));
+  const files = (await deplier(fileList)).filter(f => /\.ims$/i.test(f.name));
   if (!files.length) { alert('Aucun fichier .ims trouvé.'); return; }
   // plusieurs wagons d'un coup : un groupe de fichiers par numéro de wagon
   const groupes = {};
@@ -124,9 +137,17 @@ function openWagon() {
 // Wagons mémorisés dans l'appareil (rien n'est envoyé)
 // "ref" = la sauvegarde la plus récente de la visite d'avant. Elle est mise de côté quand on importe
 // des sauvegardes plus récentes, pour que la comparaison survive même si le wagon ne garde que 8 jours.
+// Les sauvegardes déjà connues du wagon sont gardées : les nouvelles s'ajoutent (une même date n'est gardée qu'une fois),
+// pour garder l'historique au-delà des 8 jours du wagon. Au plus MAX_SAVES, les plus récentes.
+const MAX_SAVES = 20;
+function fusionSaves(anciennes, nouvelles) {
+  const cle = s => s.date ? 'd' + (+s.date) : 'n' + s.name, vu = new Map();
+  for (const s of [...anciennes, ...nouvelles]) vu.set(cle(s), s);
+  return [...vu.values()].sort((a, b) => (+b.date || 0) - (+a.date || 0)).slice(0, MAX_SAVES);
+}
 function remember(id, list) {
   const m = memLoad(), w = m[id] || {};
-  const nv = list.slice(0, 8).map(s => ({ ...s, date: s.date ? +s.date : null }));
+  const nv = fusionSaves(w.saves || [], list.map(s => ({ ...s, date: s.date ? +s.date : null })));
   let ref = w.ref || null;
   const avant = (w.saves || [])[0];
   if (avant && avant.date && nv[0] && nv[0].date > avant.date) ref = avant;
@@ -513,6 +534,19 @@ function exportXlsx() {
 
 document.getElementById('inDir').onchange = e => loadFiles(e.target.files);
 document.getElementById('inFiles').onchange = e => loadFiles(e.target.files);
+// Ajouter des sauvegardes (.ims ou .zip) au wagon ouvert
+document.getElementById('inAdd').onchange = async e => {
+  const fl = e.target.files; const lus = await lireIms((await deplier(fl)).filter(f => /\.ims$/i.test(f.name)));
+  e.target.value = '';
+  if (!lus.length) { alert('Aucune sauvegarde .ims trouvée.'); return; }
+  const avant = saves.length;
+  remember(serial, lus);
+  saves = memLoad()[serial].saves.map(s => lotsReels({ ...s, date: s.date ? new Date(s.date) : null }));
+  openWagon();
+  const n = saves.length - avant;
+  alert(n > 0 ? n + ' sauvegarde' + (n > 1 ? 's' : '') + ' ajoutée' + (n > 1 ? 's' : '') + ' (' + saves.length + ' en tout). Choisis-les dans « Sauvegarde affichée » ou « Comparer avec ».'
+              : 'Ces sauvegardes étaient déjà dans le wagon.');
+};
 document.getElementById('selMain').onchange = render;
 document.getElementById('selCmp').onchange = render;
 document.getElementById('btnXlsx').onclick = exportXlsx;
