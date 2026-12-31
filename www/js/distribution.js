@@ -8,10 +8,16 @@ const recetteDe = n => ((meta().recettes || {})[n] || '').trim();
 // Nom et statut : ok = { le, par } si la ligne a été confirmée sur place, sinon elle est supposée
 const seqDe = n => ({ nom: recetteDe(n), ok: (meta().recettesOk || {})[n] });
 const groupeDe = n => { const g = (meta().groupes || {})[n] || {}; return { nom: g.nom || '', ok: g.ok }; };
-// Côté de déchargement et longueur morte d'un lot : relevés à la main sur l'écran du wagon, l'outil ne les lit pas dans la sauvegarde.
+// Côté de déchargement : relevé à la main sur l'écran du wagon, l'outil ne le lit pas. Longueur morte : lue dans la sauvegarde,
+// morte n'est là que si quelqu'un l'a corrigée à la main.
 // meta.lotsMain[n] = { cote:'Gauche' | 'Droite', morte: mètres, le, par }
 const lotMain = n => (meta().lotsMain || {})[n] || {};
 const texteMorte = v => v === undefined || v === null ? '' : v.toFixed(1).replace('.', ',') + ' m';
+// « 3,3 m », ou « 3,6 m (à la main, lu 3,3 m) » si quelqu'un a mis une autre valeur
+const morteTexte = l => {
+  const lu = morteLue(l), main = lotMain(l.n).morte;
+  return main === undefined || main === null || main === lu ? texteMorte(lu) : `${texteMorte(main)} (à la main${lu === null ? '' : ', lu ' + texteMorte(lu)})`;
+};
 const nomTexte = x => x.nom ? x.nom + (x.ok ? '' : ' (supposé)') : '';
 const nomHtml = x => x.nom ? `${esc(x.nom)} ${x.ok ? '<span class="st ok" title="Confirmé sur place">confirmé</span>' : '<span class="st">supposé</span>'}` : '';
 const groupesDesCartes = (s, nums) => [...new Set(((s.distribution || {}).cartes || []).filter(c => nums.includes(c.n)).flatMap(c => c.lots.map(x => groupeDe(x.lot).nom)))].filter(Boolean).join(', ');

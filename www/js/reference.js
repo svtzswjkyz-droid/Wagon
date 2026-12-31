@@ -1,7 +1,7 @@
 // Réglage de référence d'un wagon : la sauvegarde validée, les noms (recettes, groupes) et les données DelPro.
 // Rangé avec le wagon, donc synchronisé : w.reference = { save, corrigee, le, par, journal:[{ le, par, quoi }] },
 // meta.recettes / recettesOk (séquence ↔ recette), meta.groupes (lot ↔ groupe d'animaux),
-// meta.lotsMain (côté de déchargement et longueur morte relevés sur le wagon), meta.delpro.
+// meta.lotsMain (côté de déchargement relevé sur le wagon, longueur morte corrigée à la main), meta.delpro.
 // Saisie sur PC seulement (peutEditer) ; tout se lit sur téléphone.
 
 const qui = () => (typeof fbUser !== 'undefined' && fbUser && fbUser.email) || 'inconnu';
@@ -104,9 +104,11 @@ function aRemettre(s, r) {
     if (!o) return [val('Lot utilisé', 'Non', texteLot(q))];
     if (!q) l.push(val('Lot utilisé', 'Oui', 'lot absent de la sauvegarde'));
     for (const [k, nom] of [['circuit', 'Circuit'], ['debut', 'Plot de début'], ['fin', 'Plot de fin']]) if (!q || q[k] !== o[k]) l.push(val(nom, o[k], q ? q[k] : 'absent'));
+    const x = lotMain(n), note = `mis à la main le ${jourDe(x.le)} par ${nomQui(x.par)}`, aMain = x.morte !== undefined && x.morte !== null, morte = aMain ? x.morte : morteLue(o);
+    if (!q || (morteLue(q) !== null && morteLue(o) !== null && morteLue(q) !== morteLue(o)))
+      l.push(val('Longueur morte', texteMorte(morte) || 'à voir sur place', q ? texteMorte(morteLue(q)) : 'absent', aMain ? note : MORTE_CONFIRMEE ? '' : 'à confirmer'));
     if (!q) {
-      const x = lotMain(n), note = x.le ? `relevé enregistré le ${jourDe(x.le)} par ${nomQui(x.par)}` : 'pas lu dans la sauvegarde';
-      l.push(val('Côté de déchargement', x.cote || 'à voir sur place', '?', x.cote ? note : 'jamais relevé'), val('Longueur morte', texteMorte(x.morte) || 'à voir sur place', '?', texteMorte(x.morte) ? note : 'jamais relevée'));
+      l.push(val('Côté de déchargement', x.cote || 'à voir sur place', '?', x.cote ? note : 'jamais relevé'));
     }
     return l;
   });
@@ -159,12 +161,12 @@ function fenetreCorriger() {
   const vide = { n: '', cartes: [], lots: [] };
   const seq = q => `<tr data-t="seq">${inp('n', q.n)}${inp('cartes', q.cartes.join(', '), 110)}${inp('dens', q.n ? densiteSequence(q).valeur : '')}</tr>`;
   const carte = c => `<tr data-t="carte">${inp('n', c.n)}${inp('poids', c.poids)}${inp('lots', c.lots.map(x => x.lot + '=' + x.pct).join(', '), 330)}</tr>`;
-  const lot = l => `<tr data-t="lot">${inp('n', l.n)}${inp('circuit', l.circuit)}${inp('debut', l.debut)}${inp('fin', l.fin)}</tr>`;
+  const lot = l => `<tr data-t="lot">${inp('n', l.n)}${inp('circuit', l.circuit)}${inp('debut', l.debut)}${inp('fin', l.fin)}${inp('morte', texteMorte(l.n ? morteLue(l) : null).replace(' m', ''))}</tr>`;
   const fermer = fenetre(`<h2>Corriger le réglage validé à la main</h2>
     <p>Ici tu changes le réglage validé dans l'outil, pas le wagon. Vide un numéro pour supprimer la ligne. Les plots se corrigent en validant une sauvegarde.</p>
     <h3>Séquences</h3><table class="corr"><tr><th>N°</th><th>Cartes, dans l'ordre</th><th>Densité${A_CONFIRMER}</th></tr>${[...d.sequences, vide].map(seq).join('')}</table>
     <h3>Cartes de voyage</h3><table class="corr"><tr><th>N°</th><th>Poids cible (kg)</th><th>Lots, dans l'ordre (lot=%)</th></tr>${[...d.cartes, vide].map(carte).join('')}</table>
-    <h3>Lots</h3><table class="corr"><tr><th>N°</th><th>Circuit</th><th>Du plot</th><th>Au plot</th></tr>${[...v.lots, vide].map(lot).join('')}</table>
+    <h3>Lots</h3><table class="corr"><tr><th>N°</th><th>Circuit</th><th>Du plot</th><th>Au plot</th><th>Longueur morte (m)</th></tr>${[...v.lots, vide].map(lot).join('')}</table>
     <p id="cErr" class="err"></p><div id="cRecap"></div>
     <div class="qrb"><button id="qrClose" class="gris">Annuler</button><button id="cOk">Vérifier</button></div>`);
   // premier clic : contrôle et récapitulatif ; second clic : enregistrement. Toute nouvelle frappe oblige à revérifier.
@@ -181,6 +183,9 @@ function fenetreCorriger() {
       const uniques = (l, nom) => { const n = l.map(x => x.n); if (n.includes(0)) throw `${nom} : pas de numéro 0.`; if (new Set(n).size < n.length) throw `${nom} : un numéro est présent deux fois.`; return l.sort((a, b) => a.n - b.n); };
       const lots = uniques(lire('lot').map(x => {
         const nom = 'Lot ' + x.n, l = { ...(v.lots.find(y => y.n === +x.n) || {}), n: ent(x.n, 'Numéro de lot', 255), circuit: ent(x.circuit, nom, 9), debut: ent(x.debut, nom, 255), fin: ent(x.fin, nom, 255) };
+        if (!/^(\d{1,3}([.,]\d)?)?$/.test(x.morte)) throw `${nom} : longueur morte en mètres, une décimale au plus (exemple : 1,5).`;
+        const morte = x.morte === '' ? null : +x.morte.replace(',', '.');
+        if (morte !== morteLue(l)) l.morte = morte;
         if (!v.circuits[l.circuit] || l.debut > l.fin || l.fin >= v.circuits[l.circuit].length) throw `${nom} : ces plots n'existent pas dans le circuit ${l.circuit}.`;
         return l;
       }), 'Lots');
@@ -252,7 +257,7 @@ function preparerSaisie(b) {
     const o = groupeDe(n), nomChange = dit(`Lot ${n}, groupe`, o.nom, x.nom), stChange = dit(`Lot ${n}, statut`, stat(o), stat(x));
     if (nomChange || stChange) faire.push(m => { m.groupes = m.groupes || {}; if (x.nom) m.groupes[n] = { nom: x.nom, ...(x.ok && { ok: par }) }; else delete m.groupes[n]; });
     const p = lotMain(n), morte = x.morte === '' ? null : +x.morte.replace(',', '.');
-    const c1 = dit(`Lot ${n}, côté de déchargement`, p.cote || '', x.cote), c2 = dit(`Lot ${n}, longueur morte`, texteMorte(p.morte), texteMorte(morte));
+    const c1 = dit(`Lot ${n}, côté de déchargement`, p.cote || '', x.cote), c2 = dit(`Lot ${n}, longueur morte mise à la main`, texteMorte(p.morte), texteMorte(morte));
     if (c1 || c2) faire.push(m => { m.lotsMain = m.lotsMain || {}; if (x.cote || morte !== null) m.lotsMain[n] = { cote: x.cote, morte, ...par }; else delete m.lotsMain[n]; });
   }
   return { liste, appliquer() {
@@ -291,10 +296,11 @@ function referenceHtml() {
   };
   // côté et longueur morte d'un lot
   const releve = n => {
+    const lot = (src.lots || []).find(l => l.n === n) || (saves[0].lots || []).find(l => l.n === n), lu = texteMorte(morteLue(lot));
     const o = lotMain(n), y = br && br.lot[n], cote = y ? y.cote : o.cote || '', morte = y ? y.morte : texteMorte(o.morte).replace(' m', '');
-    if (!ed) return `<td>${esc(o.cote || '')}</td><td>${texteMorte(o.morte)}</td>`;
+    if (!ed) return `<td>${esc(o.cote || '')}</td><td>${esc(lot ? morteTexte(lot) : texteMorte(o.morte))}</td>`;
     return `<td><select data-cote="${n}" aria-label="Côté de déchargement du lot ${n}">${['', 'Gauche', 'Droite'].map(v => `<option${v === cote ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
-      <td><input data-morte="${n}" class="morte" inputmode="decimal" aria-label="Longueur morte du lot ${n} en mètres" value="${esc(morte)}">${o.le && !y ? `<small>${esc(nomQui(o.par))}, ${jourDe(o.le)}</small>` : ''}</td>`;
+      <td><input data-morte="${n}" class="morte" inputmode="decimal" aria-label="Longueur morte du lot ${n} en mètres" value="${esc(morte)}" placeholder="${esc(lu.replace(' m', ''))}">${morte ? `<small>à la main${lu ? ', lu ' + lu : ''}${o.le && !y ? `<br>${esc(nomQui(o.par))}, ${jourDe(o.le)}` : ''}</small>` : ''}</td>`;
   };
   const dist = src.distribution || { sequences: [], cartes: [] };
   let h = '<div class="refv">';
@@ -312,7 +318,7 @@ function referenceHtml() {
   };
   h += `<h3>Séquences et recettes DelPro</h3><table class="lots"><tr><th>Séquence</th><th>Carte</th><th>Recette DelPro</th><th>Statut</th></tr>${tri(seqs).map(n => ligne('seq', n, seqDe(n), caseCartes(n), 'dlRec')).join('')}</table>`;
   h += `<h3>Lots et groupes d'animaux</h3><table class="lots"><tr><th>Lot</th><th>Cartes</th><th>Groupe d'animaux</th><th>Statut</th><th>Côté<span class="pc"> de déchargement</span></th><th>Longueur morte (m)</th></tr>${tri(lots).map(n => ligne('lot', n, groupeDe(n), dist.cartes.filter(c => c.lots.some(x => x.lot === n)).map(c => c.n).join(', ') || 'aucune', 'dlGr')).join('')}</table>
-    <p class="petit-gris">Côté et longueur morte : à relever sur l'écran du wagon, menu « Réglage des lots ». La sauvegarde ne les donne pas à l'outil.</p>`;
+    <p class="petit-gris">Longueur morte : en gris, la valeur lue dans la sauvegarde${MORTE_CONFIRMEE ? '' : ', à confirmer sur l\'écran du wagon'}. Tape une valeur pour la corriger, vide la case pour revenir à la valeur lue. Côté : à relever sur l'écran du wagon, menu « Réglage des lots ».</p>`;
   if (ed) {
     const rec = [...new Set([...(dp.preparations || []).map(x => x.recette), ...(dp.profils || []).map(x => x.nom)])];
     const gr = [...new Set((dp.profils || []).filter(x => x.groupes).map(x => `Groupe ${x.groupes} (${x.nom})`))];

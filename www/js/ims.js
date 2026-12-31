@@ -78,7 +78,8 @@ function parseIms(text, name) {
 
 // Ligne 302 : table des lots. Premier nombre à part (19 sur le wagon testé, sens inconnu),
 // puis 8 valeurs par lot, lot 1, 2, 3… dans l'ordre :
-// [circuit - 1, plot de début, plot de fin, ?, poids bas, poids haut, ?, ?]
+// [circuit - 1, plot de début, plot de fin, longueur morte en dixièmes de mètre, poids bas, poids haut, ?, ?]
+// Longueur morte : PAS ENCORE CONFIRMÉE sur l'écran du wagon (à contrôler sur Réglage des lots).
 // Circuit et plots vérifiés (les lots s'enchaînent bout à bout sur des plots Lot).
 // Le poids est gardé en valeur brute : unité pas encore confirmée sur l'écran du wagon.
 // Un lot qui ne tombe pas dans un circuit lu correctement n'est pas affiché.
@@ -98,6 +99,13 @@ function lireLots(lines, circuits, alertes) {
   }
   return lots;
 }
+
+// Longueur morte d'un lot, en mètres (null si inconnue). Lue aussi dans les sauvegardes déjà enregistrées, qui gardent les valeurs brutes.
+// morte : valeur mise à la main dans un réglage validé.
+// Passer MORTE_CONFIRMEE à true retire la mention « (à confirmer) » partout.
+const MORTE_CONFIRMEE = false;
+const TITRE_MORTE = 'Longueur morte' + (MORTE_CONFIRMEE ? '' : ' (à confirmer)');
+const morteLue = l => !l ? null : l.morte !== undefined ? l.morte : l.raw ? l.raw[3] / 10 : null;
 
 // Densité d'une séquence : décodage PAS ENCORE CONFIRMÉ sur l'écran du wagon.
 // surDeuxOctets true  : densité = densA + 256 × densB (kg/m³)

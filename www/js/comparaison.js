@@ -33,7 +33,8 @@ function ecarts(s, c) {
   if (s.lots && c.lots) {
     for (const [n, q, o] of paires(s.lots, c.lots))
       add('lot:' + n, 'Lot ' + n, !q ? [`supprimé (avant : ${texteLot(o)})`] : !o ? [`créé : ${texteLot(q)}`]
-        : texteLot(q) !== texteLot(o) ? [`${texteLot(o)} → ${texteLot(q)}`] : []);
+        : [...(texteLot(q) !== texteLot(o) ? [`${texteLot(o)} → ${texteLot(q)}`] : []),
+          ...(morteLue(q) !== null && morteLue(o) !== null && morteLue(q) !== morteLue(o) ? [`longueur morte ${texteMorte(morteLue(o))} → ${texteMorte(morteLue(q))}${MORTE_CONFIRMEE ? '' : ' (à confirmer)'}`] : [])]);
   } else notes.push('Lots non comparés : illisibles dans une des sauvegardes.');
 
   const nums = [...new Set([...Object.keys(s.circuits), ...Object.keys(c.circuits)])].map(Number).sort((a, b) => a - b);
