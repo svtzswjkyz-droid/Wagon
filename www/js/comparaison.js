@@ -94,8 +94,24 @@ function ecartsPlots(a, b) {
 
 const nbEcarts = e => e.liste.reduce((n, x) => n + x.quoi.length, 0);
 function ecartsHtml(e) {
-  return (e.liste.length ? '<ul class="ecarts">' + e.liste.map(x => `<li><b>${x.nom} :</b> ${esc(x.quoi.join(' ; ')).replace(/ (%|→|;)/g, '\u00A0$1')}</li>`).join('') + '</ul>' : '')
+  return (e.liste.length ? '<ul class="ecarts">' + e.liste.map(x => `<li data-cle="${x.cle}"><b>${x.nom} :</b> ${esc(x.quoi.join(' ; ')).replace(/ (%|→|;)/g, '\u00A0$1')}</li>`).join('') + '</ul>' : '')
     + e.notes.map(n => `<p class="petit-gris">${esc(n)}</p>`).join('');
+}
+
+// Dans un bandeau : un appui sur une ligne ouvre l'onglet concerné
+function ecartsLiens(box) {
+  box.querySelectorAll('li[data-cle]').forEach(li => {
+    li.classList.add('va');
+    li.onclick = () => {
+      const [t, n] = li.dataset.cle.split(':');
+      vue = t === 'lot' ? 'lots' : t === 'circuit' ? 'table' : 'distribution';
+      if (t === 'circuit') current = +n;
+      edition = false;
+      render();
+      const p = document.getElementById('panel');
+      ((t === 'carte' && p.querySelector(`[data-carte="${n}"]`)) || p.querySelector('td.chg') || p).scrollIntoView({ block: 'center', behavior: 'smooth' });
+    };
+  });
 }
 
 // ---- Onglet Historique : ce qui a changé d'une sauvegarde à la suivante, du plus récent au plus ancien ----

@@ -94,7 +94,7 @@ function distributionHtml(s, c) {
       + (k.remTotal ? `<div class="cvw">${k.remTotal}</div>` : '') + '</div>'];
   });
   for (const o of av ? av.cartes.filter(x => !d.cartes.some(k => k.n === x.n)) : [])
-    boites.push([o.n, `<div class="cv"><div class="cvt"><b>Carte ${o.n}</b><span class="cvchg">vidée</span></div><p><span class="old">${esc(texteLots(o.lots))}, poids cible ${textePoids(o.poids)}</span></p></div>`]);
+    boites.push([o.n, `<div class="cv" data-carte="${o.n}"><div class="cvt"><b>Carte ${o.n}</b><span class="cvchg">vidée</span></div><p><span class="old">${esc(texteLots(o.lots))}, poids cible ${textePoids(o.poids)}</span></p></div>`]);
   h += boites.length ? '<div class="cartes">' + boites.sort((a, b) => a[0] - b[0]).map(x => x[1]).join('') + '</div>' : '<p>Aucune carte de voyage programmée.</p>';
   return h + '</div>';
 }

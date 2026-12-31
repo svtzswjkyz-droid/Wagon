@@ -77,8 +77,9 @@ async function loadFiles(fileList) {
     const w = memLoad(), connu = id && (w[id] || !Object.values(w).some(x => (x.saves || []).length && memesBadges(x.saves[0], lus[0])));
     const num = connu ? id : await choisirWagon(lus, id);
     if (!num) continue;
-    remember(num, lus);
-    if (!ok.includes(num)) ok.push(num);
+    const refus = remember(num, lus);
+    if (refus.length) alert(texteRefus(refus, num));
+    if (refus.length < lus.length && !ok.includes(num)) ok.push(num);
   }
   if (!ok.length) return;
   if (ok.length > 1) {
@@ -132,12 +133,14 @@ function choisirWagon(lus, propose) {
       const id = (sel && sel.value) || document.getElementById('cwNom').value.trim().replace(/\//g, '-');
       if (!id) { document.getElementById('cwNom').focus(); return; }
       const w = m[id];
+      if (w && (w.saves || []).length && !w.saves.some(x => badgesCommuns(x, lus[0]))) { alert(texteRefus(lus, nom(id))); return; }
       if (w && (w.saves || []).length && !memesBadges(w.saves[0], lus[0]) && !confirm(TXT_AUTRE_WAGON(nom(id)))) return;
       fin(id);
     };
   });
 }
-const TXT_AUTRE_WAGON = n => `Attention : ces sauvegardes n'ont pas les mêmes badges que ${n}. Elles viennent sans doute d'un autre wagon. Les ajouter quand même ?`;
+const texteRefus = (l, n) => `Refusé : ${l.map(s => 'sauvegarde du ' + (s.date ? s.date.toLocaleDateString('fr-FR') : s.name)).join(', ')}. Aucun badge en commun avec ${n} : elle${l.length > 1 ? 's viennent' : ' vient'} d'un autre wagon.`;
+const TXT_AUTRE_WAGON = n => `Attention : ces sauvegardes ont moins de la moitié de leurs badges en commun avec ${n}. Vérifie que c'est le bon wagon. Les ajouter quand même ?`;
 // Lit une liste de fichiers .ims, la plus récente sauvegarde en premier
 async function lireIms(files) {
   const out = [];
@@ -183,6 +186,7 @@ function openWagon() {
   document.body.classList.remove('info-ouverte');
   majResume();
   hl = null;
+  document.getElementById('cmpBan').dataset.ouvert = '';
   carteReset();
   renderDepuis();
   document.getElementById('nfc').value = '';
@@ -202,8 +206,14 @@ function fusionSaves(prioritaires, autres) {
   for (const s of [...prioritaires, ...autres]) { const k = cle(s), v = vu.get(k); if (!v || (s.fmt || 0) > (v.fmt || 0)) vu.set(k, s); }
   return [...vu.values()].sort((a, b) => (+b.date || 0) - (+a.date || 0)).slice(0, MAX_SAVES);
 }
+// Seul passage pour ranger des sauvegardes dans un wagon : celles qui n'ont aucun badge en commun avec lui
+// sont toujours refusées (elles viennent d'un autre wagon). Renvoie la liste des refusées.
 function remember(id, list) {
   const m = memLoad(), w = m[id] || {};
+  const base = (w.saves || []).length ? w.saves : list.slice(0, 1);
+  const refus = list.filter(s => !base.some(b => badgesCommuns(b, s)));
+  list = list.filter(s => !refus.includes(s));
+  if (!list.length) return refus;
   const nv = fusionSaves(list.map(s => ({ ...s, date: s.date ? +s.date : null })), w.saves || []);
   let ref = w.ref || null;
   const avant = (w.saves || [])[0];
@@ -213,6 +223,7 @@ function remember(id, list) {
   // une sauvegarde retirée puis ajoutée de nouveau à la main revient (valeur négative = ajoutée)
   for (const s of list) if (((w.otees || {})[+s.date] || 0) > 0) m[id].otees = { ...m[id].otees, [+s.date]: -Date.now() };
   memSave(m);
+  return refus;
 }
 function refSave() {
   const w = memLoad()[serial], r = w && w.ref;
@@ -241,8 +252,13 @@ function renderCmp() {
   }
   const e = ecarts(s, c), n = nbEcarts(e);
   box.className = 'depuis ' + (n ? 'chg' : 'idem');
-  box.innerHTML = (n ? `<b>${pluriel(n, 'différence')}</b> ${esc(quoi)} · en rouge dans les tableaux, ancienne valeur barrée` : `Aucune différence ${esc(quoi)}`)
-    + e.notes.map(x => `<br><small>${esc(x)}</small>`).join('');
+  // un appui ouvre la liste des endroits modifiés, un appui sur une ligne y va
+  const ouvert = box.dataset.ouvert === '1';
+  box.innerHTML = n ? `<button class="cmpTitre" aria-expanded="${ouvert}"><span><b>${pluriel(n, 'différence')}</b> ${esc(quoi)}</span><i>${ouvert ? '▲' : '▼'}</i></button><div class="cmpDetail${ouvert ? '' : ' hidden'}">${ecartsHtml(e)}</div>`
+    : `Aucune différence ${esc(quoi)}` + e.notes.map(x => `<br><small>${esc(x)}</small>`).join('');
+  if (!n) return;
+  box.querySelector('.cmpTitre').onclick = () => { box.dataset.ouvert = ouvert ? '' : '1'; renderCmp(); };
+  ecartsLiens(box);
 }
 // Un wagon qui contient des sauvegardes de deux wagons (badges différents) : on le dit, et on propose de les séparer (PC)
 function renderMelange() {
@@ -399,7 +415,7 @@ document.getElementById('inBackup').onchange = async e => {
   const m = memLoad(), ids = Object.keys(data.wagons);
   const dup = ids.filter(id => m[id]);
   if (dup.length && !confirm(`Ce fichier contient ${ids.length} wagon(s). ${dup.length} sont déjà sur cet appareil (${dup.join(', ')}) : ils seront remplacés par la version du fichier (réglages, noms, circuits dessinés). Les plots cochés ici ne bougent pas. Continuer ?`)) return;
-  ids.forEach(id => { m[id] = { ...data.wagons[id], saves: fusionSaves(data.wagons[id].saves || [], (m[id] || {}).saves || []) }; });
+  ids.forEach(id => { m[id] = { ...data.wagons[id], saves: fusionSaves(data.wagons[id].saves || [], ((m[id] || {}).saves || []).filter(s => (data.wagons[id].saves || []).some(b => badgesCommuns(b, s)))) }; });
   memSave(m);
   const c = doneAll();
   // coches du fichier seulement pour les wagons qui n'en ont pas encore ici
@@ -663,9 +679,14 @@ document.getElementById('inAdd').onchange = async e => {
   const lus = await lireIms((await deplier([...e.target.files])).filter(f => /\.ims$/i.test(f.name)));
   e.target.value = '';
   if (!lus.length) { alert('Aucune sauvegarde .ims trouvée.'); return; }
-  if (saves.length && lus.some(s => !memesBadges(saves[0], s)) && !confirm(TXT_AUTRE_WAGON(meta().ferme || serial))) return;
+  const nomW = meta().ferme || serial;
+  if (trierParWagon(saves).length > 1) { alert('Ce wagon contient déjà des sauvegardes de deux wagons. Sépare-les avant d\'en ajouter.'); return; }
+  const bons = lus.filter(s => badgesCommuns(saves[0], s));
+  if (bons.some(s => !memesBadges(saves[0], s)) && !confirm(TXT_AUTRE_WAGON(nomW))) return;
   const dejaLa = new Set(saves.map(s => +s.date));
-  remember(serial, lus);
+  const refus = remember(serial, lus);
+  if (refus.length) alert(texteRefus(refus, nomW));
+  if (refus.length === lus.length) return;
   saves = savesDe(serial);
   openWagon();
   const n = saves.filter(s => !dejaLa.has(+s.date)).length;
@@ -852,6 +873,7 @@ if (natif && Capacitor.Plugins.App) Capacitor.Plugins.App.addListener('backButto
   else Capacitor.Plugins.App.exitApp();
 });
 document.getElementById('btnHome').onclick = () => {
+  if (brouillon) { if (confirm('Enregistrer les noms tapés dans « Réglage validé » ?')) enregistrerNoms(); brouillon = null; }
   document.body.classList.add('accueil');
   document.getElementById('view').classList.add('hidden');
   document.getElementById('drop').classList.remove('hidden');

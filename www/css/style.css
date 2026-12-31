@@ -449,3 +449,10 @@ body.verrou { overflow:hidden; }
 .alertes .bbts button { background:var(--rouge); }
 .imp { display:flex; gap:14px; flex-wrap:wrap; align-items:center; background:var(--clair); border-radius:8px; padding:12px 14px; font-size:14px; }
 .imp .btn { background:var(--bleu); color:#fff; font-size:15px; padding:12px 16px; }
+.cmpTitre { display:flex; width:100%; justify-content:space-between; gap:12px; background:none; color:inherit; font-weight:normal; font-size:16px; text-align:left; padding:0; }
+.cmpTitre i { font-style:normal; }
+.ecarts li.va { cursor:pointer; padding:2px 0; } .ecarts li.va:hover { text-decoration:underline; }
+.noms { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); width:min(620px, 94vw); z-index:20; box-shadow:0 4px 14px rgba(0,0,0,.25); display:flex; gap:10px; flex-wrap:wrap; align-items:center; background:#fff8d6; border:2px solid #f0d860; border-radius:8px; padding:10px 14px; margin:10px 0; font-weight:bold; }
+.noms.hidden { display:none; }
+.noms span { flex:1; }
+.noms button { background:var(--bleu); color:#fff; min-height:42px; font-size:15px; } .noms button.gris { background:var(--clair); color:var(--bleu); }

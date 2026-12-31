@@ -42,6 +42,7 @@ function bandeauReference(box) {
       <div class="bbts">${peutEditer ? '<button id="bVoulue">Modification voulue</button>' : ''}<button id="bPasNormal">Pas normal</button></div>
       ${peutEditer ? '' : '<div class="petit">Pour valider une modification voulue, ouvre l\'outil sur un PC.</div>'}`;
   if (n) {
+    ecartsLiens(box);
     if (peutEditer) document.getElementById('bVoulue').onclick = () => fenetreVoulue(e);
     document.getElementById('bPasNormal').onclick = fenetrePasNormal;
   }
@@ -201,7 +202,30 @@ function fenetreCorriger() {
   };
 }
 
-// ---- Onglet Référence ----
+// ---- Onglet Réglage validé ----
+// Noms tapés mais pas encore enregistrés : { id, seq:{ n:{ nom, ok } }, lot:{…} }. Rien n'est gardé tant qu'on n'a pas cliqué sur « Enregistrer ».
+let brouillon = null;
+const brouillonDe = () => brouillon && brouillon.id === serial ? brouillon : null;
+addEventListener('beforeunload', e => { if (brouillon) e.preventDefault(); });
+function enregistrerNoms() {
+  const b = brouillonDe();
+  if (!b) return;
+  setMeta(m => {
+    const ok = { le: Date.now(), par: qui() };
+    for (const [n, x] of Object.entries(b.seq)) {
+      const avant = (m.recettes || {})[n] || '', okAvant = (m.recettesOk || {})[n];
+      m.recettes = m.recettes || {}; m.recettesOk = m.recettesOk || {};
+      if (x.nom) m.recettes[n] = x.nom; else delete m.recettes[n];
+      if (x.nom && x.ok) m.recettesOk[n] = avant === x.nom && okAvant ? okAvant : ok; else delete m.recettesOk[n];
+    }
+    for (const [n, x] of Object.entries(b.lot)) {
+      const avant = (m.groupes || {})[n] || {};
+      m.groupes = m.groupes || {};
+      if (x.nom) m.groupes[n] = { nom: x.nom, ...(x.ok && { ok: avant.nom === x.nom && avant.ok ? avant.ok : ok }) }; else delete m.groupes[n];
+    }
+  });
+  brouillon = null;
+}
 function referenceHtml() {
   const r = refReglage(), mt = meta(), s = saves[+document.getElementById('selMain').value] || saves[0], dp = mt.delpro || {}, ed = peutEditer;
   const src = r ? lotsReels(r.save) : s, seqs = new Set(), lots = new Set();
@@ -209,9 +233,13 @@ function referenceHtml() {
   Object.keys(mt.recettes || {}).forEach(n => seqs.add(+n));
   Object.keys(mt.groupes || {}).forEach(n => lots.add(+n));
   const tri = x => [...x].sort((a, b) => a - b);
-  const statut = (t, n, x) => !x.nom ? '' : ed ? `<select data-st="${t}" data-n="${n}" aria-label="Statut"><option value="">supposé</option><option value="1"${x.ok ? ' selected' : ''}>confirmé sur place</option></select>${x.ok && x.ok.le ? `<small>${esc(nomQui(x.ok.par))}, ${jourDe(x.ok.le)}</small>` : ''}`
-    : x.ok ? 'confirmé sur place' : 'supposé';
-  const ligne = (t, n, x, plus, liste) => `<tr><td><b>${n}</b></td><td>${plus}</td><td class="lc">${ed ? `<input class="cname" data-nom="${t}" data-n="${n}" list="${liste}" value="${esc(x.nom)}">` : esc(x.nom)}</td><td>${statut(t, n, x)}</td></tr>`;
+  const br = brouillonDe();
+  const statut = (t, n, x, y) => ed ? `<select data-st="${t}" data-n="${n}" aria-label="Statut"${y.nom ? '' : ' disabled'}><option value="">${y.nom ? 'supposé' : ''}</option><option value="1"${y.nom && y.ok ? ' selected' : ''}>confirmé sur place</option></select>${x.ok && x.ok.le && !(br && br[t][n]) ? `<small>${esc(nomQui(x.ok.par))}, ${jourDe(x.ok.le)}</small>` : ''}`
+    : !x.nom ? '' : x.ok ? 'confirmé sur place' : 'supposé';
+  const ligne = (t, n, x, plus, liste) => {
+    const y = (br && br[t][n]) || x;
+    return `<tr><td><b>${n}</b></td><td>${plus}</td><td class="lc">${ed ? `<input class="cname" data-nom="${t}" data-n="${n}" list="${liste}" value="${esc(y.nom)}">` : esc(x.nom)}</td><td>${statut(t, n, x, y)}</td></tr>`;
+  };
   const dist = src.distribution || { sequences: [], cartes: [] };
   let h = '<div class="refv">';
   if (ed) h += `<div class="imp"><label class="btn">Importer des exports DelPro (.csv)<input id="dpIn" type="file" accept=".csv" multiple class="hidden"></label>
@@ -226,6 +254,7 @@ function referenceHtml() {
     const gr = [...new Set((dp.profils || []).filter(x => x.groupes).map(x => `Groupe ${x.groupes} (${x.nom})`))];
     h += `<datalist id="dlRec">${rec.map(x => `<option value="${esc(x)}">`).join('')}</datalist><datalist id="dlGr">${gr.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
   }
+  if (ed) h += `<div id="noms" class="noms${br ? '' : ' hidden'}"><span>Noms pas encore enregistrés</span><button id="nAnnuler" class="gris">Annuler</button><button id="nOk">Enregistrer</button></div>`;
   if (dp.preparations || dp.profils) h += '<h3>Données DelPro</h3>';
   if (dp.preparations) h += `<p><b>Préparations</b> lues dans le rapport groupe (${esc(dp.jours.join(' et '))}) : pour chacune, sa dernière ligne. L'heure est le début réel, pas l'heure programmée. Le N° est le « N° lot » du rapport, pas un lot du wagon.</p>
     <table class="lots"><tr><th>N°</th><th>Début réel</th><th>Recette</th><th>Poids objectif (kg)</th><th>Séquence</th></tr>${dp.preparations.map(x => `<tr><td>${x.n}</td><td>${esc(x.jour)} ${esc(x.heure)}</td><td class="lc">${esc(x.recette)}</td><td>${x.poids === null ? '?' : x.poids}</td><td>${tri(seqs).filter(n => recetteDe(n) === x.recette).map(n => n + (seqDe(n).ok ? '' : ' (supposé)')).join(', ')}</td></tr>`).join('')}</table>`;
@@ -243,31 +272,22 @@ function referenceActions() {
   };
   const c = document.getElementById('rCorriger');
   if (c) c.onclick = fenetreCorriger;
-  // un nom changé redevient « supposé » : il n'a pas été confirmé
-  document.querySelectorAll('#panel [data-nom]').forEach(x => x.onchange = () => {
-    const n = x.dataset.n, v = x.value.trim();
-    setMeta(m => {
-      if (x.dataset.nom === 'lot') { m.groupes = m.groupes || {}; if (v) m.groupes[n] = { nom: v }; else delete m.groupes[n]; return; }
-      m.recettes = m.recettes || {};
-      if (v) m.recettes[n] = v; else delete m.recettes[n];
-      if (m.recettesOk) delete m.recettesOk[n];
-    });
-    // le tableau est redessiné après le passage au champ suivant, pour ne pas perdre la saisie en cours
-    setTimeout(() => {
-      const a = document.activeElement, cle = a && a.dataset && a.dataset.nom ? `[data-nom="${a.dataset.nom}"][data-n="${a.dataset.n}"]` : '';
-      render();
-      if (cle) { const y = document.querySelector('#panel ' + cle); if (y) y.focus(); }
-    }, 0);
+  // saisie : gardée dans le brouillon jusqu'à « Enregistrer ». Un nom changé redevient « supposé ».
+  document.querySelectorAll('#panel [data-nom]').forEach(x => {
+    const t = x.dataset.nom, n = x.dataset.n, st = document.querySelector(`#panel [data-st="${t}"][data-n="${n}"]`);
+    const note = () => {
+      if (!brouillonDe()) brouillon = { id: serial, seq: {}, lot: {} };
+      const nom = x.value.trim();
+      st.disabled = !nom;
+      st.options[0].textContent = nom ? 'supposé' : '';
+      brouillon[t][n] = { nom, ok: !!(nom && st.value) };
+      document.getElementById('noms').classList.remove('hidden');
+    };
+    x.oninput = () => { st.value = ''; note(); };
+    st.onchange = note;
   });
-  document.querySelectorAll('#panel [data-st]').forEach(x => x.onchange = () => {
-    const n = x.dataset.n, ok = x.value ? { le: Date.now(), par: qui() } : null;
-    setMeta(m => {
-      if (x.dataset.st === 'lot') { if (ok) m.groupes[n].ok = ok; else delete m.groupes[n].ok; return; }
-      m.recettesOk = m.recettesOk || {};
-      if (ok) m.recettesOk[n] = ok; else delete m.recettesOk[n];
-    });
-    render();
-  });
+  document.getElementById('nAnnuler').onclick = () => { brouillon = null; render(); };
+  document.getElementById('nOk').onclick = () => { enregistrerNoms(); render(); };
   document.getElementById('dpIn').onchange = async e => {
     const fl = [...e.target.files], ko = [], lu = {};
     e.target.value = '';
