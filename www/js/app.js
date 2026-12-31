@@ -39,7 +39,7 @@ async function readText(f) {
 // On regarde tout le chemin, pour accepter un dossier qui contient les dossiers de plusieurs wagons.
 function serieDe(f) {
   const parts = (f.webkitRelativePath || '').split('/').slice(0, -1).reverse();
-  for (const x of parts) { const m = x.match(/ParametersSaves?_([0-9A-Fa-f]{6,})/); if (m) return m[1]; }
+  for (const x of parts) { const m = x.match(/ParametersSaves?_([0-9A-Fa-f]{6,})/); if (m && !/^\d{8}(\.|$)/.test(m[1] + x.slice(m.index + m[0].length))) return m[1]; }
   return '';
 }
 // Un .zip de sauvegardes est déplié : ses fichiers .ims sont lus comme s'ils avaient été choisis un par un
@@ -49,8 +49,11 @@ async function deplier(fileList) {
     if (!/\.zip$/i.test(f.name)) { out.push(f); continue; }
     try {
       const z = XLSX.CFB.read(new Uint8Array(await f.arrayBuffer()), { type: 'array' });
-      for (const e of z.FileIndex) if (e.type === 2 && /\.ims$/i.test(e.name) && e.content)
-        out.push({ name: e.name, webkitRelativePath: f.webkitRelativePath || '', text: async () => new TextDecoder().decode(new Uint8Array(e.content)) });
+      z.FileIndex.forEach((e, i) => {
+        if (e.type !== 2 || !/\.ims$/i.test(e.name) || !e.content) return;
+        // le dossier dans le .zip (ou le nom du .zip) peut porter le numéro du wagon
+        out.push({ name: e.name, webkitRelativePath: (f.webkitRelativePath || f.name) + '/' + (z.FullPaths[i] || e.name), text: async () => new TextDecoder().decode(new Uint8Array(e.content)) });
+      });
     } catch (err) { alert(f.name + " : impossible d'ouvrir ce fichier .zip."); }
   }
   return out;
@@ -61,27 +64,79 @@ async function loadFiles(fileList) {
   // plusieurs wagons d'un coup : un groupe de fichiers par numéro de wagon
   const groupes = {};
   for (const f of files) (groupes[serieDe(f)] = groupes[serieDe(f)] || []).push(f);
-  const ids = Object.keys(groupes);
-  if (ids.length > 1) {
-    const ok = [];
-    for (const id of ids) {
-      if (!id) { alert(groupes[id].length + " fichier(s) .ims hors d'un dossier ParametersSave_… ont été ignorés : ouvre-les à part."); continue; }
-      const lus = await lireIms(groupes[id]);
-      if (lus.length) { remember(id, lus); ok.push(id); }
-    }
-    if (!ok.length) return;
+  const lots = [];
+  for (const id of Object.keys(groupes)) {
+    const lus = await lireIms(groupes[id]);
+    if (id) { if (lus.length) lots.push([id, lus]); }
+    // fichiers hors d'un dossier ParametersSave_… : triés par wagon d'après leurs badges
+    else for (const g of trierParWagon(lus)) lots.push(['', g]);
+  }
+  const ok = [];
+  for (const [id, lus] of lots) {
+    // numéro lu dans le dossier, sauf si un wagon enregistré sous un autre nom a les mêmes badges : on demande
+    const w = memLoad(), connu = id && (w[id] || !Object.values(w).some(x => (x.saves || []).length && memesBadges(x.saves[0], lus[0])));
+    const num = connu ? id : await choisirWagon(lus, id);
+    if (!num) continue;
+    remember(num, lus);
+    if (!ok.includes(num)) ok.push(num);
+  }
+  if (!ok.length) return;
+  if (ok.length > 1) {
     document.getElementById('btnHome').click();   // retour à la liste des wagons
-    alert(ok.length + ' wagon(s) ajouté(s) : ' + ok.join(', ') + '. Touche « Ouvrir » sur celui que tu veux voir.');
+    alert(ok.length + ' wagons ajoutés ou complétés : ' + ok.join(', ') + '.');
     return;
   }
-  const out = await lireIms(files);
-  if (!out.length) return;
-  saves = out;
-  serial = ids[0];
-  if (!serial) serial = (prompt('Numéro ou nom du wagon ?') || '').trim() || 'Wagon sans nom';
-  remember(serial, saves);
+  serial = ok[0];
+  saves = savesDe(serial);
   openWagon();
 }
+// Toutes les sauvegardes enregistrées d'un wagon, la plus récente en premier
+const savesDe = id => ((memLoad()[id] || {}).saves || []).map(s => lotsReels({ ...s, date: s.date ? new Date(s.date) : null }));
+
+// Un badge est unique : deux sauvegardes qui partagent la moitié de leurs badges viennent du même wagon.
+const badgesDe = s => new Set(Object.values(s.circuits).flat().map(p => p.badge));
+function memesBadges(a, b) {
+  const x = badgesDe(a), y = badgesDe(b), petit = Math.min(x.size, y.size);
+  return petit > 0 && [...x].filter(k => y.has(k)).length >= petit / 2;
+}
+function trierParWagon(list) {
+  const g = [];
+  for (const s of list) { const t = g.find(l => memesBadges(l[0], s)); if (t) t.push(s); else g.push([s]); }
+  return g;
+}
+// Le fichier ne dit pas de quel wagon il vient : on propose celui qui a les mêmes badges, ou un autre au choix
+function choisirWagon(lus, propose) {
+  const m = memLoad(), ids = Object.keys(m);
+  const nom = id => (m[id].meta || {}).ferme ? m[id].meta.ferme + ' (' + id + ')' : id;
+  const trouve = ids.find(id => (m[id].saves || []).length && memesBadges(m[id].saves[0], lus[0]));
+  const dates = lus.map(s => s.date ? s.date.toLocaleDateString('fr-FR') : s.name);
+  const quoi = lus.length > 1 ? `${lus.length} sauvegardes, du ${dates[dates.length - 1]} au ${dates[0]}` : 'Sauvegarde du ' + dates[0];
+  const box = document.getElementById('qrBox');
+  box.innerHTML = `<div class="qrin"><h2>À quel wagon ajouter ?</h2><p>${esc(quoi)}</p>
+    ${trouve ? `<p>Mêmes badges que <b>${esc(nom(trouve))}</b>.</p>` : ids.length ? '<p>Aucun wagon enregistré n\'a les mêmes badges.</p>' : ''}
+    <form id="cwForm" class="cwform">
+      ${ids.length ? `<label>Wagon<select id="cwSel"><option value="">Nouveau wagon</option>${ids.map(id => `<option value="${esc(id)}"${id === trouve ? ' selected' : ''}>${esc(nom(id))}</option>`).join('')}</select></label>` : ''}
+      <label id="cwNv">Numéro ou nom du nouveau wagon<input id="cwNom" autocomplete="off" value="${esc(propose || '')}"></label>
+      <div class="qrb"><button type="button" id="qrClose">Annuler</button><button>Ajouter</button></div></form></div>`;
+  box.classList.remove('hidden');
+  const sel = document.getElementById('cwSel'), nv = document.getElementById('cwNv');
+  const maj = () => nv.classList.toggle('hidden', !!(sel && sel.value));
+  if (sel) sel.onchange = maj;
+  maj();
+  return new Promise(res => {
+    const fin = v => { box.classList.add('hidden'); res(v); };
+    document.getElementById('qrClose').onclick = () => fin('');
+    document.getElementById('cwForm').onsubmit = e => {
+      e.preventDefault();
+      const id = (sel && sel.value) || document.getElementById('cwNom').value.trim().replace(/\//g, '-');
+      if (!id) { document.getElementById('cwNom').focus(); return; }
+      const w = m[id];
+      if (w && (w.saves || []).length && !memesBadges(w.saves[0], lus[0]) && !confirm(TXT_AUTRE_WAGON(nom(id)))) return;
+      fin(id);
+    };
+  });
+}
+const TXT_AUTRE_WAGON = n => `Attention : ces sauvegardes n'ont pas les mêmes badges que ${n}. Elles viennent sans doute d'un autre wagon. Les ajouter quand même ?`;
 // Lit une liste de fichiers .ims, la plus récente sauvegarde en premier
 async function lireIms(files) {
   const out = [];
@@ -140,18 +195,19 @@ function openWagon() {
 // Les sauvegardes déjà connues du wagon sont gardées : les nouvelles s'ajoutent (une même date n'est gardée qu'une fois),
 // pour garder l'historique au-delà des 8 jours du wagon. Au plus MAX_SAVES, les plus récentes.
 const MAX_SAVES = 20;
-function fusionSaves(anciennes, nouvelles) {
+// À date égale, la lecture la plus récente (fmt) gagne, sinon celle de la première liste.
+function fusionSaves(prioritaires, autres) {
   const cle = s => s.date ? 'd' + (+s.date) : 'n' + s.name, vu = new Map();
-  for (const s of [...anciennes, ...nouvelles]) vu.set(cle(s), s);
+  for (const s of [...prioritaires, ...autres]) { const k = cle(s), v = vu.get(k); if (!v || (s.fmt || 0) > (v.fmt || 0)) vu.set(k, s); }
   return [...vu.values()].sort((a, b) => (+b.date || 0) - (+a.date || 0)).slice(0, MAX_SAVES);
 }
 function remember(id, list) {
   const m = memLoad(), w = m[id] || {};
-  const nv = fusionSaves(w.saves || [], list.map(s => ({ ...s, date: s.date ? +s.date : null })));
+  const nv = fusionSaves(list.map(s => ({ ...s, date: s.date ? +s.date : null })), w.saves || []);
   let ref = w.ref || null;
   const avant = (w.saves || [])[0];
   if (avant && avant.date && nv[0] && nv[0].date > avant.date) ref = avant;
-  m[id] = { meta: w.meta || {}, at: Date.now(), saves: nv };
+  m[id] = { ...w, meta: w.meta || {}, at: Date.now(), saves: nv };
   if (ref) m[id].ref = ref;
   memSave(m);
 }
@@ -164,28 +220,16 @@ function cmpSave() {
   const ci = document.getElementById('selCmp').value;
   return ci === '' ? null : ci === 'ref' ? refSave() : saves[+ci];
 }
-// Nombre de réglages qui diffèrent entre deux sauvegardes (plots changés, ajoutés, supprimés, circuits créés ou effacés)
-const CHAMPS = ['type','vitesse','attente','cote','profil','lame','tel'];
-function nbChangements(s, c) {
-  let n = 0;
-  for (const k of new Set([...Object.keys(s.circuits), ...Object.keys(c.circuits)])) {
-    const a = s.circuits[k], b = c.circuits[k];
-    if (!a || !b) { n++; continue; }
-    for (let i = 0; i < Math.max(a.length, b.length); i++)
-      if (!a[i] || !b[i]) n++;
-      else n += CHAMPS.filter(f => String(a[i][f]) !== String(b[i][f])).length;
-  }
-  return n;
-}
 // Bandeau à l'ouverture : ce qui a changé depuis la visite précédente
 function renderDepuis() {
   const r = refSave(), box = document.getElementById('depuis');
+  if (bandeauReference(box)) return;   // une référence existe : c'est elle qu'on compare
   const s0 = saves[0];
   if (!r || !s0 || (r.date && s0.date && +r.date >= +s0.date)) { box.classList.add('hidden'); return; }
-  const n = nbChangements(s0, r), d = r.date ? r.date.toLocaleDateString('fr-FR') : '?';
+  const n = nbEcarts(ecarts(s0, r)), d = r.date ? r.date.toLocaleDateString('fr-FR') : '?';
   box.className = 'depuis ' + (n ? 'chg' : 'idem');
-  box.innerHTML = n ? `<b>${n} réglage${n > 1 ? 's' : ''} modifié${n > 1 ? 's' : ''} depuis ta visite (sauvegarde du ${d})</b> · en rouge dans le tableau, ancienne valeur barrée`
-                    : `Aucun réglage de circuit modifié depuis ta visite (sauvegarde du ${d})`;
+  box.innerHTML = n ? `<b>${n} réglage${n > 1 ? 's' : ''} modifié${n > 1 ? 's' : ''} depuis ta visite (sauvegarde du ${d})</b> · en rouge dans les tableaux, ancienne valeur barrée`
+                    : `Aucun réglage modifié depuis ta visite (sauvegarde du ${d})`;
 }
 // Ferme, concession et noms des circuits, rangés avec le wagon mémorisé
 function meta() { const m = memLoad(); return (m[serial] && m[serial].meta) || {}; }
@@ -229,35 +273,47 @@ document.getElementById('plqDel').onclick = () => { if (confirm('Retirer la phot
 document.getElementById('plqImg').onclick = () => { const z = document.getElementById('zoom'); z.firstElementChild.src = meta().plaque; z.classList.remove('hidden'); };
 document.getElementById('zoom').onclick = () => document.getElementById('zoom').classList.add('hidden');
 
+// Accueil : tous les wagons, avec tri et recherche par ferme ou concession
 function renderMemo() {
-  const m = memLoad(), ids = Object.keys(m).sort((a, b) => m[b].at - m[a].at);
-  const box = document.getElementById('memo');
-  box.innerHTML = ids.length ? '<h2>Mes wagons</h2>' + ids.map(id => {
-    const s0 = (m[id].saves || [])[0];
-    const d = s0 && s0.date ? new Date(s0.date).toLocaleDateString('fr-FR') : '?';
-    const mt = m[id].meta || {};
-    const nb = s0 ? Object.keys(s0.circuits || {}).length : Object.keys(mt.carte || {}).length;
-    return `<div class="wg" data-open="${esc(id)}">
+  const m = memLoad(), tous = Object.keys(m), box = document.getElementById('memo');
+  const tri = document.getElementById('parcTri').value, cherche = sansAccent(document.getElementById('parcQ').value.trim());
+  document.getElementById('parcOutils').classList.toggle('hidden', tous.length < 2);
+  const f = id => {
+    const w = m[id], mt = w.meta || {}, s0 = (w.saves || [])[0];
+    return { id, mt, s0, ferme: mt.ferme || 'Wagon ' + id, conc: mt.conc || '', date: s0 && s0.date || 0, etat: etatReference(w) };
+  };
+  const cmp = (a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base', numeric: true });
+  const ordre = {
+    ferme: (a, b) => cmp(a.ferme, b.ferme),
+    conc: (a, b) => !a.conc - !b.conc || cmp(a.conc, b.conc) || cmp(a.ferme, b.ferme),
+    date: (a, b) => b.date - a.date,
+    ecart: (a, b) => b.etat.n - a.etat.n || cmp(a.ferme, b.ferme)
+  }[tri];
+  const liste = tous.map(f).filter(x => tous.length < 2 || !cherche || sansAccent([x.ferme, x.conc, x.id].join(' ')).includes(cherche)).sort(ordre);
+  box.innerHTML = '<h2>Wagons</h2>' + (liste.length ? liste.map(({ id, mt, s0, ferme, conc, date, etat }) => `<div class="wg" data-open="${esc(id)}">
       ${mt.plaque ? `<img src="${mt.plaque}" alt="">` : '<span class="wgi"><img src="img/logo.svg" alt=""></span>'}
-      <span class="wgt"><b>${esc(mt.ferme || 'Wagon ' + id)}</b>
-      <small>${mt.ferme ? esc(id) + ' · ' : ''}${mt.conc ? esc(mt.conc) + ' · ' : ''}${s0 ? 'sauvegarde du ' + d + ' · ' + nb + ' circuit' + (nb > 1 ? 's' : '') : 'sauvegarde .ims à ouvrir'}</small></span>
-      <button class="del" data-del="${esc(id)}" title="Retirer ce wagon de l'appareil">Retirer</button></div>`;
-  }).join('') : '<p class="vide">Aucun wagon sur cet appareil pour l\'instant.</p>';
+      <span class="wgt"><b>${esc(ferme)}</b>
+      <small>${conc ? 'Concession : ' + esc(conc) : 'Concession non renseignée'}${mt.ferme ? ' · wagon ' + esc(id) : ''}</small>
+      <small>${s0 ? 'Logiciel ' + esc(s0.version || '?') + ' · dernière sauvegarde le ' + (date ? new Date(date).toLocaleDateString('fr-FR') : '?') : 'Sauvegarde .ims à ouvrir'}</small>
+      ${s0 ? `<span class="etat ${etat.cls}">${esc(etat.txt)}</span>` : ''}</span>
+      <button class="del" data-del="${esc(id)}" title="Retirer ce wagon">Retirer</button></div>`).join('')
+    : `<p class="vide">${tous.length ? 'Aucun wagon ne correspond.' : 'Aucun wagon sur cet appareil pour l\'instant.'}</p>`);
   box.querySelectorAll('[data-open]').forEach(b => b.onclick = e => {
     e.stopPropagation();
-    const w = memLoad()[b.dataset.open];
-    if (!(w.saves || []).length) { alert('Ouvre d\'abord la sauvegarde .ims de ce wagon (dossier ParametersSave_' + b.dataset.open + ').'); return; }
-    saves = w.saves.map(s => lotsReels({ ...s, date: s.date ? new Date(s.date) : null }));
-    serial = b.dataset.open;
-    remember(serial, saves);
+    const id = b.dataset.open, l = savesDe(id);
+    if (!l.length) { alert('Ouvre d\'abord la sauvegarde .ims de ce wagon (dossier ParametersSave_' + id + ').'); return; }
+    saves = l; serial = id;
     openWagon();
   });
   box.querySelectorAll('[data-del]').forEach(b => b.onclick = e => {
     e.stopPropagation();
+    if (!fbIdsLocaux) { alert('Pas encore synchronisé : retire ce wagon quand l\'appareil a du réseau, sinon il reviendrait.'); return; }
     if (!confirm('Retirer ce wagon pour tout le monde ? Il disparaît aussi des autres appareils connectés au compte.')) return;
     const mm = memLoad(); delete mm[b.dataset.del]; memSave(mm); renderMemo();
   });
 }
+const sansAccent = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+document.getElementById('parcQ').oninput = document.getElementById('parcTri').onchange = () => renderMemo();
 // Sauvegarde / restauration de tous les wagons mémorisés (+ coches) dans un seul fichier
 document.getElementById('btnBackup').onclick = async e => {
   e.stopPropagation();
@@ -288,7 +344,7 @@ document.getElementById('inBackup').onchange = async e => {
   const m = memLoad(), ids = Object.keys(data.wagons);
   const dup = ids.filter(id => m[id]);
   if (dup.length && !confirm(`Ce fichier contient ${ids.length} wagon(s). ${dup.length} sont déjà sur cet appareil (${dup.join(', ')}) : ils seront remplacés par la version du fichier (réglages, noms, circuits dessinés). Les plots cochés ici ne bougent pas. Continuer ?`)) return;
-  ids.forEach(id => { m[id] = data.wagons[id]; });
+  ids.forEach(id => { m[id] = { ...data.wagons[id], saves: fusionSaves(data.wagons[id].saves || [], (m[id] || {}).saves || []) }; });
   memSave(m);
   const c = doneAll();
   // coches du fichier seulement pour les wagons qui n'en ont pas encore ici
@@ -342,8 +398,8 @@ function render() {
   }).join('');
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => { current = +t.dataset.n; render(); });
 
-  // Lots et Distribution montrent tout le wagon : pas d'onglets de circuits
-  const toutLeWagon = vue === 'lots' || vue === 'distribution';
+  // Ces vues montrent tout le wagon : pas d'onglets de circuits
+  const toutLeWagon = ['lots', 'distribution', 'historique', 'reference'].includes(vue);
   document.getElementById('tabs').classList.toggle('hidden', toutLeWagon);
   if (bq[current] && !toutLeWagon) {
     document.getElementById('panel').innerHTML = `<div class="stop"><b>Circuit ${current} non affiché.</b><br>La structure du fichier est inattendue : ${esc(bq[current])}.<br>Pour ne pas afficher de valeurs fausses, ce circuit est masqué. Contrôle les réglages directement sur le wagon.</div>`;
@@ -352,13 +408,18 @@ function render() {
     return;
   }
   if (vue === 'distribution') {
-    document.getElementById('panel').innerHTML = distributionHtml(s);
-    distributionActions();
+    document.getElementById('panel').innerHTML = distributionHtml(s, c);
+    renderGuide(); carteRendu();
+    return;
+  }
+  if (vue === 'historique' || vue === 'reference') {
+    document.getElementById('panel').innerHTML = vue === 'historique' ? historiqueHtml() : referenceHtml();
+    if (vue === 'reference') referenceActions();
     renderGuide(); carteRendu();
     return;
   }
   if (vue === 'lots') {
-    document.getElementById('panel').innerHTML = lotsHtml(s);
+    document.getElementById('panel').innerHTML = lotsHtml(s, c);
     document.querySelectorAll('#panel tr[data-c]').forEach(tr => tr.onclick = () => {
       current = +tr.dataset.c; vue = 'table'; render();
       document.querySelector(`#panel tr[data-i="${tr.dataset.p}"]`)?.scrollIntoView({ block:'center', behavior:'smooth' });
@@ -426,18 +487,24 @@ function lotRemarques(l, lots, s) {
   return r;
 }
 const lotBadges = (l, s) => s.circuits[l.circuit].slice(l.debut, l.fin + 1).map(p => p.tel);
-function lotsHtml(s) {
+function lotsHtml(s, c) {
   if (!s.lots) return '<div class="stop">Rouvre les fichiers .ims de ce wagon pour voir ses lots.</div>';
   if (!s.lots.length) return '<p>Aucun lot programmé.</p>';
   // un seul tableau pour tout le wagon : tous les circuits sont sur la même page
   const tri = [...s.lots].sort((a, b) => a.circuit - b.circuit || a.debut - b.debut || a.n - b.n);
-  const avecRem = tri.some(l => lotRemarques(l, s.lots, s).length);
-  let h = `<table class="lots"><tr><th>Lot</th><th>Circuit</th><th>Du plot</th><th>Au plot</th>${avecRem ? '<th>Remarques</th>' : ''}</tr>`;
+  const avecRem = tri.some(l => lotRemarques(l, s.lots, s).length), avecGr = tri.some(l => groupeDe(l.n).nom);
+  const avant = c && c.lots;   // comparaison : ancienne valeur barrée
+  let h = `<table class="lots"><tr><th>Lot</th>${avecGr ? '<th>Groupe</th>' : ''}<th>Circuit</th><th>Du plot</th><th>Au plot</th>${avecRem ? '<th>Remarques</th>' : ''}</tr>`;
   for (const l of tri) {
-    const rem = lotRemarques(l, s.lots, s);
-    h += `<tr data-c="${l.circuit}" data-p="${l.debut}"><td><b>Lot ${l.n}</b></td><td class="lc">${esc(cLabel(l.circuit))}</td><td>${l.debut}</td><td>${l.fin}</td>`
+    const rem = lotRemarques(l, s.lots, s), o = avant && avant.find(x => x.n === l.n);
+    const td = (k, f, cl) => !avant ? `<td class="${cl}">${f(l[k])}</td>` : !o ? `<td class="${cl} chg">${f(l[k])}</td>`
+      : `<td class="${cl}${o[k] !== l[k] ? ' chg' : ''}">${o[k] !== l[k] ? `<span class="old">${f(o[k])}</span>` : ''}${f(l[k])}</td>`;
+    h += `<tr data-c="${l.circuit}" data-p="${l.debut}"><td${avant && !o ? ' class="chg"' : ''}><b>Lot ${l.n}</b>${avant && !o ? ' (ajouté)' : ''}</td>${avecGr ? `<td class="lc">${nomHtml(groupeDe(l.n))}</td>` : ''}`
+      + td('circuit', x => esc(cLabel(x)), 'lc') + td('debut', x => x, '') + td('fin', x => x, '')
       + (avecRem ? `<td class="${rem.length ? 'warn' : ''} rem">${esc(rem.join(' · '))}</td>` : '') + '</tr>';
   }
+  for (const o of (avant || []).filter(x => !s.lots.some(l => l.n === x.n)))
+    h += `<tr><td class="chg"><span class="old">Lot ${o.n}</span></td><td class="chg" colspan="${3 + avecGr + avecRem}">Lot supprimé (était ${esc(cLabel(o.circuit))}, plots ${o.debut} à ${o.fin})</td></tr>`;
   return h + '</table><p class="petit-gris">Touche un lot pour voir ses plots dans le tableau du circuit.</p>';
 }
 // Case "Lot" du tableau d'un circuit : début / fin des lots sur ce plot
@@ -532,25 +599,30 @@ function exportXlsx() {
     new Blob([xl], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
 }
 
-document.getElementById('inDir').onchange = e => loadFiles(e.target.files);
-document.getElementById('inFiles').onchange = e => loadFiles(e.target.files);
+// la liste est copiée puis vidée, pour pouvoir rouvrir les mêmes fichiers juste après
+document.getElementById('inDir').onchange = document.getElementById('inFiles').onchange = e => { const l = [...e.target.files]; e.target.value = ''; loadFiles(l); };
+// Android ne connaît pas l'extension .ims : avec le filtre « .ims,.zip », il grise les .ims et ne laisse choisir que les .zip
+if (/Android/i.test(navigator.userAgent)) ['inFiles', 'inAdd'].forEach(id => document.getElementById(id).removeAttribute('accept'));
 // Ajouter des sauvegardes (.ims ou .zip) au wagon ouvert
 document.getElementById('inAdd').onchange = async e => {
-  const fl = e.target.files; const lus = await lireIms((await deplier(fl)).filter(f => /\.ims$/i.test(f.name)));
+  const lus = await lireIms((await deplier([...e.target.files])).filter(f => /\.ims$/i.test(f.name)));
   e.target.value = '';
   if (!lus.length) { alert('Aucune sauvegarde .ims trouvée.'); return; }
-  const avant = saves.length;
+  if (saves.length && lus.some(s => !memesBadges(saves[0], s)) && !confirm(TXT_AUTRE_WAGON(meta().ferme || serial))) return;
+  const dejaLa = new Set(saves.map(s => +s.date));
   remember(serial, lus);
-  saves = memLoad()[serial].saves.map(s => lotsReels({ ...s, date: s.date ? new Date(s.date) : null }));
+  saves = savesDe(serial);
   openWagon();
-  const n = saves.length - avant;
+  const n = saves.filter(s => !dejaLa.has(+s.date)).length;
   alert(n > 0 ? n + ' sauvegarde' + (n > 1 ? 's' : '') + ' ajoutée' + (n > 1 ? 's' : '') + ' (' + saves.length + ' en tout). Choisis-les dans « Sauvegarde affichée » ou « Comparer avec ».'
               : 'Ces sauvegardes étaient déjà dans le wagon.');
 };
 document.getElementById('selMain').onchange = render;
 document.getElementById('selCmp').onchange = render;
 document.getElementById('btnXlsx').onclick = exportXlsx;
-stockageInit().then(renderMemo);
+const stockagePret = stockageInit();
+// l'accueil a besoin des autres scripts (écart avec la référence) : on attend que la page soit chargée
+Promise.all([stockagePret, new Promise(r => document.readyState === 'loading' ? addEventListener('DOMContentLoaded', r) : r())]).then(renderMemo);
 
 // Le téléphone affiche l'UID ISO 15693 octet par octet (ex. 5A:61:46:14:53:01:04:E0).
 // Le wagon garde les 4 premiers octets dans l'ordre inverse : 1446615A.

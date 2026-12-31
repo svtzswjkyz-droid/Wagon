@@ -24,6 +24,10 @@
     </div>
     <p class="glisse">ou glisse ici un ou plusieurs dossiers ParametersSave_…</p>
     <p class="cloud">Les sauvegardes laissées sur OneDrive (ou un autre cloud) ne s'ouvrent pas : copie d'abord le dossier sur l'ordinateur ou le téléphone.</p>
+    <div class="parc hidden" id="parcOutils">
+      <input id="parcQ" type="search" placeholder="Chercher une ferme ou une concession" aria-label="Chercher une ferme ou une concession">
+      <label>Trier par <select id="parcTri"><option value="ferme">ferme</option><option value="conc">concession</option><option value="date">dernière sauvegarde</option><option value="ecart">écart avec la référence</option></select></label>
+    </div>
     <div class="memo" id="memo"></div>
     <details class="sauv">
       <summary>Fichier de sauvegarde</summary>
@@ -66,7 +70,7 @@
       <div id="guide" class="hidden"></div>
       <div id="nfcRes"></div>
     </div>
-    <div class="vue"><button id="vTab" class="on">Tableau</button><button id="vCarte">Carte</button><button id="vLots">Lots</button><button id="vDist">Distribution</button></div>
+    <div class="vue"><button id="vTab" class="on">Tableau</button><button id="vCarte">Carte</button><button id="vLots">Lots</button><button id="vDist">Distribution</button><button id="vHist">Historique</button><button id="vRef">Référence</button></div>
     <div class="tabs" id="tabs"></div>
     <div class="panel" id="panel"></div>
     <div class="panel hidden" id="carteBox">
@@ -102,7 +106,7 @@
 <div id="nfcBan" class="hidden"><span class="pulse"></span><span id="nfcBanTxt">Scan NFC actif : pose le téléphone sur un plot</span><button id="nfcBanStop">Arrêter</button></div>
 <template id="aideCarte"><ol>
           <li><b>Trouver la ferme.</b> Tape l'adresse, le lieu-dit ou la commune de la ferme (ou colle ses coordonnées GPS), puis zoome sur la station du wagon.</li>
-          <li><b>Dessiner le circuit.</b> « Dessiner le circuit », puis clique le long du fil enterré en partant de la station, dans le sens du wagon. Pose un point à chaque virage. Maj+clic pour un angle vif. Le circuit se referme tout seul sur la station.</li>
+          <li><b>Dessiner le circuit.</b> « Dessiner le circuit », puis clique le long du circuit enterré en partant de la station, dans le sens du wagon. Pose un point à chaque virage. Maj+clic pour un angle vif. Le circuit se referme tout seul sur la station.</li>
           <li><b>Ajuster le tracé.</b> Tire un point pour le déplacer, clique sur le circuit pour ajouter un point, clic droit sur un point pour le supprimer. Ctrl+Z annule.</li>
           <li><b>Caler les plots Lot.</b> Tire le premier et le dernier plot de chaque lot à leur vraie place, le long de l'auge ou du cornadis. Un plot calé est entouré de noir et ne bouge plus. Les plots entre deux calages se répartissent tout seuls.</li>
           <li><b>Caler aussi la station</b> et, si besoin, un plot dans un grand virage. Trois ou quatre calages par circuit suffisent en général.</li>
@@ -125,7 +129,10 @@
 <script src="js/ims.js"></script>
 <script src="js/stockage.js"></script>
 <script src="js/app.js"></script>
+<script src="js/comparaison.js"></script>
 <script src="js/distribution.js"></script>
+<script src="js/delpro.js"></script>
+<script src="js/reference.js"></script>
 <script src="js/carte.js"></script>
 <script src="lib/pdf/jspdf.umd.min.js"></script>
 <script src="lib/pdf/jspdf.plugin.autotable.min.js"></script>

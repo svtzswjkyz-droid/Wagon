@@ -1,0 +1,292 @@
+// Réglage de référence d'un wagon : la sauvegarde validée, les noms (recettes, groupes) et les données DelPro.
+// Rangé avec le wagon, donc synchronisé : w.reference = { save, corrigee, le, par, journal:[{ le, par, quoi }] },
+// meta.recettes / recettesOk (séquence ↔ recette), meta.groupes (lot ↔ groupe d'animaux), meta.delpro.
+// Saisie sur PC seulement (peutEditer) ; tout se lit sur téléphone.
+
+const qui = () => (typeof fbUser !== 'undefined' && fbUser && fbUser.email) || 'inconnu';
+const nomQui = m => String(m || '?').split('@')[0];
+const jourHeure = t => new Date(t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+const jourDe = t => t ? new Date(t).toLocaleDateString('fr-FR') : '?';
+const refReglage = () => (memLoad()[serial] || {}).reference || null;
+const copieSave = s => JSON.parse(JSON.stringify({ ...s, date: s.date ? +s.date : null }));
+
+function setReference(save, corrigee, quoi) {
+  const m = memLoad(), w = m[serial], le = Date.now(), par = qui();
+  if (!w) return;
+  const journal = [{ le, par, quoi }, ...((w.reference || {}).journal || [])].slice(0, 30);
+  w.reference = { save: copieSave(save), corrigee: !!corrigee, le, par, journal };
+  memSave(m);
+}
+const texteReference = r => `sauvegarde du ${jourDe(r.save.date)}${r.corrigee ? ', corrigée à la main' : ''}, validée le ${jourHeure(r.le)} par ${nomQui(r.par)}`;
+
+// Repère de l'accueil
+function etatReference(w) {
+  const s = (w.saves || [])[0];
+  if (!s) return { n: -2, txt: '', cls: '' };
+  if (!w.reference) return { n: -1, txt: 'Pas de réglage validé', cls: 'sans' };
+  const n = nbEcarts(ecarts(lotsReels(s), lotsReels(w.reference.save)));
+  return n ? { n, txt: `S'écarte de sa référence : ${pluriel(n, 'différence')}`, cls: 'ecart' } : { n: 0, txt: 'Conforme à sa référence', cls: 'bon' };
+}
+
+// ---- Bandeau à l'ouverture ----
+function bandeauReference(box) {
+  const r = refReglage(), s = saves[0];
+  if (!r || !s) return false;
+  const e = ecarts(s, lotsReels(r.save)), n = nbEcarts(e);
+  box.className = 'depuis ' + (n ? 'chg' : 'idem');
+  box.innerHTML = !n ? `Dernière sauvegarde (${jourDe(s.date)}) conforme au réglage validé.${e.notes.map(x => `<br><small>${esc(x)}</small>`).join('')}`
+    : `<b>La sauvegarde du ${jourDe(s.date)} s'écarte du réglage validé : ${pluriel(n, 'différence')}</b>
+      <div class="petit">Référence : ${esc(texteReference(r))}</div>${ecartsHtml(e)}
+      <div class="bbts">${peutEditer ? '<button id="bVoulue">Modification voulue</button>' : ''}<button id="bPasNormal">Pas normal</button></div>
+      ${peutEditer ? '' : '<div class="petit">Pour valider une modification voulue, ouvre l\'outil sur un PC.</div>'}`;
+  if (n) {
+    if (peutEditer) document.getElementById('bVoulue').onclick = () => fenetreVoulue(e);
+    document.getElementById('bPasNormal').onclick = fenetrePasNormal;
+  }
+  return true;
+}
+function fenetre(html) {
+  const box = document.getElementById('qrBox');
+  box.innerHTML = `<div class="qrin ref">${html}</div>`;
+  box.classList.remove('hidden');
+  const f = () => box.classList.add('hidden');
+  document.getElementById('qrClose').onclick = f;
+  return f;
+}
+function apresReference() { renderDepuis(); render(); }
+
+// « Modification voulue » : tout est coché, la sauvegarde devient la référence ; sinon seules les lignes cochées y entrent
+function fenetreVoulue(e) {
+  const s = saves[0], r = refReglage();
+  const fermer = fenetre(`<h2>Modification voulue</h2>
+    <p>Coche ce qui est voulu. Le reste garde la valeur de la référence et continuera d'être signalé.</p>
+    <div class="choix">${e.liste.map((x, i) => `<label><input type="checkbox" data-i="${i}" checked><span><b>${x.nom} :</b> ${esc(x.quoi.join(' ; '))}</span></label>`).join('')}</div>
+    <div class="qrb"><button id="qrClose" class="gris">Annuler</button><button id="rMain" class="gris">Corriger à la main</button><button id="rOk">Valider</button></div>`);
+  document.getElementById('rMain').onclick = () => { fermer(); fenetreCorriger(); };
+  document.getElementById('rOk').onclick = () => {
+    const pris = e.liste.filter((_, i) => document.querySelector(`#qrBox [data-i="${i}"]`).checked);
+    if (!pris.length) { alert('Aucune ligne cochée.'); return; }
+    if (pris.length === e.liste.length) setReference(s, false, `modification voulue : la sauvegarde du ${jourDe(s.date)} devient la référence`);
+    else setReference(reprendre(r.save, s, pris.map(x => x.cle)), true, `modification voulue : ${pris.map(x => x.nom).join(', ')} (sauvegarde du ${jourDe(s.date)})`);
+    fermer(); apresReference();
+  };
+}
+// Référence où les éléments choisis (séquence, carte, lot, circuit) prennent la valeur de la sauvegarde s
+function reprendre(ref, s, cles) {
+  const out = copieSave(ref), de = copieSave(s);
+  for (const cle of cles) {
+    const [t, n] = [cle.split(':')[0], +cle.split(':')[1]];
+    if (t === 'circuit') { if (de.circuits[n]) out.circuits[n] = de.circuits[n]; else delete out.circuits[n]; continue; }
+    const listes = { seq: x => x.distribution.sequences, carte: x => x.distribution.cartes, lot: x => x.lots }[t], l = listes(out), v = listes(de).find(x => x.n === n);
+    const i = l.findIndex(x => x.n === n);
+    if (i >= 0) l.splice(i, 1);
+    if (v) l.push(v);
+    l.sort((a, b) => a.n - b.n);
+  }
+  return out;
+}
+
+// ---- « Pas normal » : valeurs à remettre sur le wagon, menu par menu ----
+// Noms des menus : guide utilisateur Lucas D370-021 (§10.6 et §10.9.2) et mémo D370-022 (modification d'un plot).
+function aRemettre(s, r) {
+  const e = ecarts(s, r), out = [];
+  const bloc = (menu, t, faire) => {
+    const l = e.liste.filter(x => x.cle.startsWith(t + ':')).map(x => { const n = +x.cle.split(':')[1]; return { titre: x.nom, lignes: faire(n) }; });
+    if (l.length) out.push({ menu, blocs: l });
+  };
+  const val = (nom, mettre, actuel, note) => ({ nom, mettre: String(mettre), actuel: String(actuel), note: note || '' });
+  bloc('Réglage des lots', 'lot', n => {
+    const o = r.lots.find(x => x.n === n), q = s.lots.find(x => x.n === n), l = [];
+    if (!o) return [val('Lot utilisé', 'Non', 'Oui')];
+    if (!q) l.push(val('Lot utilisé', 'Oui', 'Non'));
+    for (const [k, nom] of [['circuit', 'Circuit'], ['debut', 'Plot de début'], ['fin', 'Plot de fin']]) if (!q || q[k] !== o[k]) l.push(val(nom, o[k], q ? q[k] : 'vide'));
+    if (!q) l.push(val('Côté de déchargement et longueur morte', 'à voir sur place', '?', 'pas lus par l\'outil'));
+    return l;
+  });
+  bloc('Carte de voyage', 'carte', n => {
+    const o = r.distribution.cartes.find(x => x.n === n) || { poids: null, lots: [] }, q = s.distribution.cartes.find(x => x.n === n) || { poids: null, lots: [] }, l = [];
+    if (o.lots.length && o.poids !== q.poids) l.push(val('Poids cible', textePoids(o.poids), q.poids === null ? '?' : textePoids(q.poids)));
+    for (let i = 0; i < Math.max(o.lots.length, q.lots.length); i++) {
+      const a = o.lots[i] || { lot: 0, pct: 0 }, b = q.lots[i] || { lot: 0, pct: 0 };
+      if (a.lot !== b.lot || a.pct !== b.pct) l.push(val('Ligne ' + (i + 1), `lot ${a.lot}, ${a.pct} %`, `lot ${b.lot}, ${b.pct} %`));
+    }
+    return l;
+  });
+  bloc('Séquence de carte de voyage', 'seq', n => {
+    const o = r.distribution.sequences.find(x => x.n === n), q = s.distribution.sequences.find(x => x.n === n), l = [];
+    const co = o ? o.cartes : [], cq = q ? q.cartes : [], dq = q ? densiteSequence(q).valeur + ' kg/m³' : '?';
+    if (o && (!q || q.densA !== o.densA || q.densB !== o.densB)) l.push(val('Densité', densiteSequence(o).valeur + ' kg/m³', dq, A_CONFIRMER ? 'à confirmer' : ''));
+    for (let i = 0; i < Math.max(co.length, cq.length); i++) if ((co[i] || 0) !== (cq[i] || 0)) l.push(val('Carte, ligne ' + (i + 1), co[i] || 0, cq[i] || 0));
+    if (o && q && o.code !== undefined && q.code !== undefined && o.code !== q.code) l.push(val('Code dans le fichier', o.code, q.code, 'sens à confirmer : on ne sait pas à quel réglage de l\'écran il correspond'));
+    return l;
+  });
+  bloc('Modification des plots', 'circuit', n => {
+    const a = s.circuits[n], b = r.circuits[n], l = [];
+    if (!a || !b) return [val('Circuit entier', b ? pluriel(b.length, 'plot') : 'aucun plot', a ? pluriel(a.length, 'plot') : 'aucun plot', 'à reprendre avec le mémo Lucas D370-022')];
+    for (const [i, j] of facePlots(a, b)) {
+      if (j === null) l.push(val('Plot ' + i, 'à retirer', `${a[i].type}, badge ${a[i].tel}`));
+      else if (i === null) l.push(val('Plot ' + j, `à remettre : ${b[j].type}, badge ${b[j].tel}`, 'absent'));
+      else for (const [k, t] of CHAMPS_PLOT) if (String(a[i][k]) !== String(b[j][k])) l.push(val(`Plot ${i}, ${t}`, valPlot(b[j], k), valPlot(a[i], k)));
+    }
+    return l;
+  });
+  return out;
+}
+function fenetrePasNormal() {
+  const r = refReglage(), l = aRemettre(saves[0], lotsReels(r.save));
+  fenetre(`<h2>Valeurs à remettre sur le wagon</h2>
+    <p>Référence : ${esc(texteReference(r))}.</p>
+    <p>Mets le wagon en mode manuel, ouvre les menus de paramétrage, puis suis la liste menu par menu. Enregistre chaque écran.</p>
+    ${l.map(m => `<h3>Menu « ${m.menu} »</h3>${m.blocs.map(b => `<table class="remet"><caption>${b.titre}</caption><tr><th>Réglage</th><th>À mettre</th><th>Dans le wagon</th></tr>
+      ${b.lignes.map(x => `<tr><td>${esc(x.nom)}${x.note ? `<small>${esc(x.note)}</small>` : ''}</td><td><b>${esc(x.mettre)}</b></td><td>${esc(x.actuel)}</td></tr>`).join('')}</table>`).join('')}`).join('')}
+    <p class="petit-gris">« Dans le wagon » = sauvegarde du ${esc(fmtDate(saves[0].date))} : regarde l'écran avant de changer, le réglage a pu bouger depuis. Une carte n'est valide que si ses pourcentages font 100 %.
+    À la fin, coupe puis remets le wagon sous tension pour enregistrer (guide Lucas D370-021, §10.6 et §10.9). Vérifie avec la sauvegarde du lendemain.</p>
+    <div class="qrb"><button id="qrClose">Fermer</button></div>`);
+}
+
+// ---- Correction à la main (PC) ----
+const lireLotsTexte = t => t.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean).map(x => { const m = /^(\d+)\s*=\s*(\d+)\s*%?$/.exec(x); return m ? { lot: +m[1], pct: +m[2] } : null; });
+function fenetreCorriger() {
+  const r = refReglage(), v = copieSave(r.save), d = v.distribution;
+  if (!d || !v.lots) { alert('Les séquences, cartes ou lots de cette référence sont illisibles : correction à la main impossible.'); return; }
+  const inp = (k, val, l) => `<td><input data-k="${k}" value="${esc(val === undefined || val === null ? '' : val)}"${l ? ` style="width:${l}px"` : ''}></td>`;
+  const vide = { n: '', cartes: [], lots: [] };
+  const seq = q => `<tr data-t="seq">${inp('n', q.n)}${inp('cartes', q.cartes.join(', '), 110)}${inp('dens', q.n ? densiteSequence(q).valeur : '')}${inp('code', q.code)}</tr>`;
+  const carte = c => `<tr data-t="carte">${inp('n', c.n)}${inp('poids', c.poids)}${inp('lots', c.lots.map(x => x.lot + '=' + x.pct).join(', '), 330)}</tr>`;
+  const lot = l => `<tr data-t="lot">${inp('n', l.n)}${inp('circuit', l.circuit)}${inp('debut', l.debut)}${inp('fin', l.fin)}</tr>`;
+  const fermer = fenetre(`<h2>Corriger la référence à la main</h2>
+    <p>Ici tu changes la référence dans l'outil, pas le wagon. Vide un numéro pour supprimer la ligne. Les plots se corrigent en validant une sauvegarde.</p>
+    <h3>Séquences</h3><table class="corr"><tr><th>N°</th><th>Cartes, dans l'ordre</th><th>Densité${A_CONFIRMER}</th><th>Code${SENS_CODE}</th></tr>${[...d.sequences, vide].map(seq).join('')}</table>
+    <h3>Cartes de voyage</h3><table class="corr"><tr><th>N°</th><th>Poids cible (kg)</th><th>Lots, dans l'ordre (lot=%)</th></tr>${[...d.cartes, vide].map(carte).join('')}</table>
+    <h3>Lots</h3><table class="corr"><tr><th>N°</th><th>Circuit</th><th>Du plot</th><th>Au plot</th></tr>${[...v.lots, vide].map(lot).join('')}</table>
+    <p id="cErr" class="err"></p>
+    <div class="qrb"><button id="qrClose" class="gris">Annuler</button><button id="cOk">Enregistrer</button></div>`);
+  document.getElementById('cOk').onclick = () => {
+    const err = t => { document.getElementById('cErr').textContent = t; };
+    try {
+      const lire = t => [...document.querySelectorAll(`#qrBox tr[data-t="${t}"]`)].map(tr => Object.fromEntries([...tr.querySelectorAll('input')].map(i => [i.dataset.k, i.value.trim()]))).filter(x => x.n !== '');
+      const ent = (x, nom, max) => { if (!/^\d+$/.test(x) || +x > max) throw `${nom} : nombre entier attendu, de 0 à ${max}.`; return +x; };
+      const uniques = (l, nom) => { const n = l.map(x => x.n); if (n.includes(0)) throw `${nom} : pas de numéro 0.`; if (new Set(n).size < n.length) throw `${nom} : un numéro est présent deux fois.`; return l.sort((a, b) => a.n - b.n); };
+      const lots = uniques(lire('lot').map(x => {
+        const nom = 'Lot ' + x.n, l = { ...(v.lots.find(y => y.n === +x.n) || {}), n: ent(x.n, 'Numéro de lot', 255), circuit: ent(x.circuit, nom, 9), debut: ent(x.debut, nom, 255), fin: ent(x.fin, nom, 255) };
+        if (!v.circuits[l.circuit] || l.debut > l.fin || l.fin >= v.circuits[l.circuit].length) throw `${nom} : ces plots n'existent pas dans le circuit ${l.circuit}.`;
+        return l;
+      }), 'Lots');
+      const cartes = uniques(lire('carte').map(x => {
+        const nom = 'Carte ' + x.n, l = lireLotsTexte(x.lots);
+        if (!l.length || l.includes(null)) throw `${nom} : écris les lots comme ceci : 17=50, 18=50.`;
+        if (l.length > 10) throw `${nom} : 10 lots au maximum.`;
+        const inconnu = l.find(y => !lots.some(z => z.n === y.lot));
+        if (inconnu) throw `${nom} : le lot ${inconnu.lot} n'existe pas.`;
+        if (l.reduce((a, y) => a + y.pct, 0) !== 100) throw `${nom} : le total doit faire 100 %.`;
+        return { n: ent(x.n, 'Numéro de carte', 15), poids: ent(x.poids, nom + ', poids cible', 65535), lots: l };
+      }), 'Cartes');
+      const sequences = uniques(lire('seq').map(x => {
+        const nom = 'Séquence ' + x.n, l = x.cartes.split(/[,;\s]+/).filter(Boolean).map(y => ent(y, nom + ', carte', 15)), dens = ent(x.dens, nom + ', densité', 65535);
+        if (!l.length) throw `${nom} : aucune carte.`;
+        if (l.length > 10) throw `${nom} : 10 cartes au maximum.`;
+        const inconnue = l.find(y => !cartes.some(z => z.n === y));
+        if (inconnue !== undefined) throw `${nom} : la carte ${inconnue} n'existe pas.`;
+        const q = { n: ent(x.n, 'Numéro de séquence', 33), densA: dens % 256, densB: Math.floor(dens / 256), cartes: l };
+        if (x.code !== '') q.code = ent(x.code, nom + ', code', 255);
+        return q;
+      }), 'Séquences');
+      const neuf = { ...v, lots, distribution: { ...d, cartes, sequences } }, e = ecarts(neuf, r.save);
+      if (!nbEcarts(e)) { fermer(); return; }
+      setReference(neuf, true, 'correction à la main : ' + e.liste.map(x => `${x.nom} : ${x.quoi.join(' ; ')}`).join('. '));
+      fermer(); apresReference();
+    } catch (x) { if (typeof x !== 'string') throw x; err(x); }
+  };
+}
+
+// ---- Onglet Référence ----
+let depDonnees = {};          // exports DelPro ouverts pour le dépannage : { id, rapport, balance }, jamais enregistrés
+function referenceHtml() {
+  const r = refReglage(), mt = meta(), s = saves[+document.getElementById('selMain').value] || saves[0], dp = mt.delpro || {}, ed = peutEditer;
+  const src = r ? lotsReels(r.save) : s, seqs = new Set(), lots = new Set();
+  for (const x of [src, saves[0]]) { ((x.distribution || {}).sequences || []).forEach(q => seqs.add(q.n)); (x.lots || []).forEach(l => lots.add(l.n)); }
+  Object.keys(mt.recettes || {}).forEach(n => seqs.add(+n));
+  Object.keys(mt.groupes || {}).forEach(n => lots.add(+n));
+  const tri = x => [...x].sort((a, b) => a - b);
+  const statut = (t, n, x) => !x.nom ? '' : ed ? `<select data-st="${t}" data-n="${n}" aria-label="Statut"><option value="">supposé</option><option value="1"${x.ok ? ' selected' : ''}>confirmé sur place</option></select>${x.ok && x.ok.le ? `<small>${esc(nomQui(x.ok.par))}, ${jourDe(x.ok.le)}</small>` : ''}`
+    : x.ok ? 'confirmé sur place' : 'supposé';
+  const ligne = (t, n, x, plus, liste) => `<tr><td><b>${n}</b></td><td>${plus}</td><td class="lc">${ed ? `<input class="cname" data-nom="${t}" data-n="${n}" list="${liste}" value="${esc(x.nom)}">` : esc(x.nom)}</td><td>${statut(t, n, x)}</td></tr>`;
+  const dist = src.distribution || { sequences: [], cartes: [] };
+  let h = `<div class="refv"><h3>Réglage validé</h3><p>${r ? esc(texteReference(r).replace(/^s/, 'S')) + '.' : 'Aucun réglage validé pour ce wagon.'}</p>`;
+  h += ed ? `<div class="bbts"><button id="rValider">Valider la sauvegarde du ${esc(jourDe(s.date))}</button>${r ? '<button id="rCorriger">Corriger à la main</button>' : ''}</div>
+    <p class="petit-gris">La sauvegarde à valider est celle choisie dans « Sauvegarde affichée ».</p>` : '<p class="petit-gris">Lecture seule : la référence se remplit sur PC.</p>';
+  h += `<h3>Séquences et recettes DelPro</h3><table class="lots"><tr><th>Séquence</th><th>Carte</th><th>Recette DelPro</th><th>Statut</th></tr>${tri(seqs).map(n => ligne('seq', n, seqDe(n), ((dist.sequences.find(q => q.n === n) || {}).cartes || []).join(', ') || 'aucune', 'dlRec')).join('')}</table>`;
+  h += `<h3>Lots et groupes d'animaux</h3><table class="lots"><tr><th>Lot</th><th>Cartes</th><th>Groupe d'animaux</th><th>Statut</th></tr>${tri(lots).map(n => ligne('lot', n, groupeDe(n), dist.cartes.filter(c => c.lots.some(x => x.lot === n)).map(c => c.n).join(', ') || 'aucune', 'dlGr')).join('')}</table>`;
+  if (ed) {
+    const rec = [...new Set([...(dp.preparations || []).map(x => x.recette), ...(dp.profils || []).map(x => x.nom)])];
+    const gr = [...new Set((dp.profils || []).filter(x => x.groupes).map(x => `Groupe ${x.groupes} (${x.nom})`))];
+    h += `<datalist id="dlRec">${rec.map(x => `<option value="${esc(x)}">`).join('')}</datalist><datalist id="dlGr">${gr.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
+  }
+  h += '<h3>Données DelPro</h3>' + (ed ? `<label class="btn small">Importer des exports DelPro (.csv)<input id="dpIn" type="file" accept=".csv" multiple class="hidden"></label>
+    <p class="petit-gris">Profils aliment et rapport groupe pour remplir la référence ; rapport groupe et historique de l'état de la balance pour le dépannage.</p>` : '');
+  if (dp.preparations) h += `<p><b>Liste de préparation</b>, relevée dans les rapports du ${esc(dp.jours.join(' et du '))} (heure de début la plus fréquente, à confirmer dans DelPro ; dernier poids objectif). Le N° est celui de la préparation, pas un lot du wagon.</p>
+    <table class="lots"><tr><th>N°</th><th>Heure</th><th>Recette</th><th>Poids (kg)</th><th>Séquence</th></tr>${dp.preparations.map(x => `<tr><td>${x.n}</td><td>${esc(x.heure)}</td><td class="lc">${esc(x.recette)}</td><td>${x.poids === null ? '?' : x.poids}</td><td>${tri(seqs).filter(n => recetteDe(n) === x.recette).join(', ')}</td></tr>`).join('')}</table>`;
+  if (dp.profils) h += `<p><b>Profils aliment</b></p><table class="lots"><tr><th>N°</th><th>Profil</th><th>Groupe DelPro</th></tr>${dp.profils.map(x => `<tr><td>${x.n === null ? '' : x.n}</td><td class="lc">${esc(x.nom)}${x.actif ? '' : ' (inactif)'}</td><td>${esc(x.groupes)}</td></tr>`).join('')}</table>`;
+  if (dp.le) h += `<p class="petit-gris">Importé le ${jourHeure(dp.le)} par ${esc(nomQui(dp.par))}.</p>`;
+  if (depDonnees.id === serial) h += depannageHtml(depannage(depDonnees.rapport, depDonnees.balance));
+  if (r && r.journal.length) h += `<h3>Trace des validations</h3><ul class="ecarts">${r.journal.map(x => `<li>${jourHeure(x.le)}, ${esc(nomQui(x.par))} : ${esc(x.quoi)}</li>`).join('')}</ul>`;
+  return h + '</div>';
+}
+function referenceActions() {
+  if (!peutEditer) return;
+  const s = saves[+document.getElementById('selMain').value] || saves[0];
+  document.getElementById('rValider').onclick = () => {
+    if (!confirm(`La sauvegarde du ${jourDe(s.date)} devient le réglage validé de ce wagon ?`)) return;
+    setReference(s, false, `sauvegarde du ${jourDe(s.date)} validée`);
+    apresReference();
+  };
+  const c = document.getElementById('rCorriger');
+  if (c) c.onclick = fenetreCorriger;
+  // un nom changé redevient « supposé » : il n'a pas été confirmé
+  document.querySelectorAll('#panel [data-nom]').forEach(x => x.onchange = () => {
+    const n = x.dataset.n, v = x.value.trim();
+    setMeta(m => {
+      if (x.dataset.nom === 'lot') { m.groupes = m.groupes || {}; if (v) m.groupes[n] = { nom: v }; else delete m.groupes[n]; return; }
+      m.recettes = m.recettes || {};
+      if (v) m.recettes[n] = v; else delete m.recettes[n];
+      if (m.recettesOk) delete m.recettesOk[n];
+    });
+    // le tableau est redessiné après le passage au champ suivant, pour ne pas perdre la saisie en cours
+    setTimeout(() => {
+      const a = document.activeElement, cle = a && a.dataset && a.dataset.nom ? `[data-nom="${a.dataset.nom}"][data-n="${a.dataset.n}"]` : '';
+      render();
+      if (cle) { const y = document.querySelector('#panel ' + cle); if (y) y.focus(); }
+    }, 0);
+  });
+  document.querySelectorAll('#panel [data-st]').forEach(x => x.onchange = () => {
+    const n = x.dataset.n, ok = x.value ? { le: Date.now(), par: qui() } : null;
+    setMeta(m => {
+      if (x.dataset.st === 'lot') { if (ok) m.groupes[n].ok = ok; else delete m.groupes[n].ok; return; }
+      m.recettesOk = m.recettesOk || {};
+      if (ok) m.recettesOk[n] = ok; else delete m.recettesOk[n];
+    });
+    render();
+  });
+  document.getElementById('dpIn').onchange = async e => {
+    const fl = [...e.target.files], ko = [], lu = {};
+    e.target.value = '';
+    for (const f of fl) {
+      let txt = '';
+      try {
+        const b = await f.arrayBuffer();
+        txt = new TextDecoder().decode(b);
+        if (txt.includes('\uFFFD')) txt = new TextDecoder('windows-1252').decode(b);   // CSV réenregistré par Excel
+      } catch (x) {}
+      const d = lireDelpro(txt);
+      if (d) lu[d.type] = d.lignes; else ko.push(f.name);
+    }
+    if (lu.profils || lu.rapport) setMeta(m => {
+      m.delpro = { ...(m.delpro || {}), le: Date.now(), par: qui() };
+      if (lu.profils) m.delpro.profils = lu.profils;
+      if (lu.rapport) { const p = preparationsDe(lu.rapport); m.delpro.preparations = p.liste; m.delpro.jours = p.jours; }
+    });
+    if (lu.rapport || lu.balance) depDonnees = { ...(depDonnees.id === serial ? depDonnees : {}), id: serial, ...(lu.rapport && { rapport: lu.rapport }), ...(lu.balance && { balance: lu.balance }) };
+    render();
+    if (ko.length) alert('Format non reconnu, rien n\'a été importé de : ' + ko.join(', ') + '.');
+  };
+}

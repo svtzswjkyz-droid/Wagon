@@ -18,7 +18,7 @@ const coul = n => COUL[(n - 1) % COUL.length];
 const peutEditer = !(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform())
   && window.matchMedia && matchMedia('(pointer: fine)').matches && matchMedia('(hover: hover)').matches;
 
-let vue = 'table';              // 'table', 'carte', 'lots' ou 'distribution'
+let vue = 'table';              // 'table', 'carte', 'lots', 'distribution', 'historique' ou 'reference'
 let carte = null, carteFond = null, calque = null, fondCalque = null;
 let edition = false;            // PC : modification du fil du circuit affiché
 let dejaCadre = '', dernierSuivant = null, popupOuvert = null;
@@ -546,6 +546,8 @@ function carteRendu() {
   $('vTab').classList.toggle('on', vue === 'table');
   $('vLots').classList.toggle('on', vue === 'lots');
   $('vDist').classList.toggle('on', vue === 'distribution');
+  $('vHist').classList.toggle('on', vue === 'historique');
+  $('vRef').classList.toggle('on', vue === 'reference');
   $('vCarte').classList.toggle('on', vue === 'carte');
   $('panel').classList.toggle('hidden', voirCarte);
   $('carteBox').classList.toggle('hidden', !voirCarte);
@@ -575,6 +577,8 @@ if (!peutEditer) $('btnPdf').classList.add('hidden');
 $('vTab').onclick = () => { vue = 'table'; edition = false; render(); };
 $('vLots').onclick = () => { vue = 'lots'; edition = false; render(); };
 $('vDist').onclick = () => { vue = 'distribution'; edition = false; render(); };
+$('vHist').onclick = () => { vue = 'historique'; edition = false; render(); };
+$('vRef').onclick = () => { vue = 'reference'; edition = false; render(); };
 let aideOuverte = false;
 $('cAide').innerHTML = '<h3>Mode d\'emploi : dessiner et caler un circuit</h3>' + $('aideCarte').innerHTML + '<p class="caide-fin"><button id="cAideFermer" class="vbtn">Fermer l\'aide</button></p>';
 $('cAideBtn').onclick = () => { aideOuverte = !aideOuverte; carteRendu(); if (aideOuverte) $('cAide').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };

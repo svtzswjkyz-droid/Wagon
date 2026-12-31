@@ -400,3 +400,47 @@ body.verrou { overflow:hidden; }
 .cres { position:absolute; top:100%; left:0; z-index:1200; background:#fff; border:1px solid #c9d1e6; border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.15); min-width:340px; max-width:520px; margin-top:4px; overflow:hidden; }
 .cres button { display:block; width:100%; text-align:left; background:#fff; border:0; border-bottom:1px solid #eef1f7; padding:9px 12px; font-size:14px; color:#1d2433; cursor:pointer; border-radius:0; }
 .cres button:hover { background:#eef2fb; }
+
+/* comparaison, historique et référence */
+.parc { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:24px; }
+.parc.hidden { display:none; }
+.parc input { flex:1 1 220px; font-size:16px; padding:10px; border:1px solid #c5cce0; border-radius:8px; }
+.parc select { font-size:15px; padding:9px; border:1px solid #c5cce0; border-radius:8px; background:#fff; }
+.parc label { font-size:14px; color:var(--gris); }
+.etat { align-self:flex-start; font-size:13px; padding:2px 8px; border-radius:10px; background:#eceff5; color:var(--gris); }
+.etat.ecart { background:#fadbd8; color:#7b241c; font-weight:bold; }
+.etat.bon { background:#d5f5e3; color:#145a32; }
+.vue { flex-wrap:wrap; }
+.ecarts { margin:6px 0; padding-left:20px; font-size:14px; line-height:1.5; }
+.histo section { border-top:1px solid #dde2ee; padding:8px 0; }
+.histo h3, .refv h3, .ref h3 { color:var(--bleu); font-size:16px; }
+.histo h3 { margin:4px 0; }
+.histo h3 small { color:var(--gris); font-weight:normal; margin-left:8px; }
+.histo p { margin:4px 0; font-size:14px; }
+.depuis .petit { font-size:13px; margin-top:4px; }
+.depuis .petit-gris { margin:4px 0; }
+.bbts { display:flex; gap:10px; flex-wrap:wrap; margin:10px 0 4px; }
+.bbts button { background:var(--bleu); color:#fff; min-height:44px; font-size:15px; }
+.st { font-size:11px; background:#fdebd0; color:#8a5a00; border-radius:8px; padding:1px 6px; white-space:nowrap; }
+.st.ok { background:#d5f5e3; color:#145a32; }
+.cvchg { background:#fadbd8; font-weight:bold; padding:0 6px; }
+.cv table.lots td.chg, .dist table.lots td.chg { white-space:normal; }
+.refv table.lots { margin-bottom:10px; }
+.refv table.lots tr { cursor:default; }
+.refv td small { display:block; color:var(--gris); font-size:11px; }
+.refv select { font-size:14px; padding:5px; }
+.refv .cname { width:260px; }
+.cwform { display:flex; flex-direction:column; gap:12px; min-width:280px; }
+.cwform label { display:flex; flex-direction:column; gap:6px; font-size:14px; }
+.cwform label.hidden { display:none; }
+.cwform input, .cwform select { font-size:16px; padding:10px; border:1px solid #c5cce0; border-radius:8px; }
+.qrb button.gris, .cwform #qrClose { background:var(--clair); color:var(--bleu); }
+.qrb { flex-wrap:wrap; margin-top:12px; }
+.choix label { display:flex; gap:10px; align-items:flex-start; padding:7px 0; border-bottom:1px solid #eee; font-size:14px; }
+.choix input { width:18px; height:18px; flex:none; }
+.remet { margin-bottom:12px; }
+.remet caption { text-align:left; font-weight:bold; padding:4px 0; }
+.remet td { text-align:left; } .remet td small { display:block; color:#8a5a00; }
+.corr { width:auto; } .corr input { width:80px; font-size:14px; padding:5px; border:1px solid #c5cce0; border-radius:4px; }
+.err { color:var(--rouge); font-weight:bold; min-height:1.2em; }
+@media (max-width:700px) { .qrin { padding:16px 12px; } .refv table.lots { width:100%; } .refv table.lots td, .refv table.lots th { padding:6px 5px; white-space:normal; } .vue { display:grid; grid-template-columns:repeat(3, 1fr); } .cwform { min-width:0; } }

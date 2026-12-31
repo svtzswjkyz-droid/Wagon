@@ -5,6 +5,10 @@ const VIT = ['Petite','Inter 1','Inter 2','Grande'];
 // versions du logiciel wagon sur lesquelles le décodage a été vérifié
 const VERSIONS_VERIFIEES = ['2.07'];
 
+// Version de lecture gardée avec chaque sauvegarde : une même date relue par une version plus récente remplace l'ancienne.
+// 2 (31/12/2026) : le code des séquences est gardé.
+const FMT = 2;
+
 // Renvoie { name, date, version, circuits:{n:[plots]}, alertes:[texte], bloques:{n:raison} }.
 // Un circuit dont la structure est incohérente va dans "bloques" et n'est pas affiché,
 // pour ne jamais montrer de valeurs fausses.
@@ -69,7 +73,7 @@ function parseIms(text, name) {
   const lots = lireLots(lines, circuits, alertes);
   const distribution = lireDistribution(lines, alertes);
   const date = ts ? new Date(ts * 1000) : null;
-  return { name, date, version, circuits, alertes, bloques, lots, distribution };
+  return { name, date, version, circuits, alertes, bloques, lots, distribution, fmt: FMT };
 }
 
 // Ligne 302 : table des lots. Premier nombre à part (19 sur le wagon testé, sens inconnu),
@@ -107,7 +111,7 @@ const densiteSequence = q => DENSITE_SEQ.surDeuxOctets ? { valeur: q.densA + 256
 // 303       : 15 cartes × 20 valeurs (10 numéros de lot, puis 10 pourcentages dans le même ordre)
 // 304 à 318 : poids cible des cartes 1 à 15, en kg
 // 319       : séquences, 19 valeurs chacune : [0, 0, 0, 0, heure bas, heure haut, code 60/61, densité A, densité B, carte 1 à 10]
-//             (heure = reste du mode Horaire, code = sens inconnu : ni l'un ni l'autre n'est gardé)
+//             (heure = reste du mode Horaire, pas gardée ; code gardé tel quel, sens à confirmer)
 // La ligne 320 (départs manuels, lancés depuis la SI8000) n'est pas lue : sans intérêt ici.
 // Renvoie null si les lignes manquent ou n'ont pas la forme attendue, pour ne jamais montrer de valeurs fausses.
 function lireDistribution(lines, alertes) {
@@ -134,7 +138,7 @@ function lireDistribution(lines, alertes) {
     if (poids === null) alertes.push(`Poids cible de la carte ${i + 1} illisible (ligne ${304 + i}).`);
     cartes.push({ n: i + 1, poids, lots });
   });
-  rs.forEach((r, i) => { const c = r.slice(9).filter(x => x); if (c.length) sequences.push({ n: i + 1, densA: r[7], densB: r[8], cartes: c }); });
+  rs.forEach((r, i) => { const c = r.slice(9).filter(x => x); if (c.length) sequences.push({ n: i + 1, densA: r[7], densB: r[8], code: r[6], cartes: c }); });
   return { cartes, sequences };
 }
 

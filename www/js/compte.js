@@ -84,6 +84,17 @@ function resumeChangements(ancien, neuf) {
   for (const n of new Set([...Object.keys(na), ...Object.keys(nb)])) if ((na[n] || '') !== (nb[n] || '')) out.push(`nom du circuit ${n} : ${nb[n] || '(vide)'}`);
   const ra = a.recettes || {}, rb = b.recettes || {};
   for (const n of new Set([...Object.keys(ra), ...Object.keys(rb)])) if ((ra[n] || '') !== (rb[n] || '')) out.push(`recette de la séquence ${n} : ${rb[n] || '(vide)'}`);
+  const oa = a.recettesOk || {}, ob = b.recettesOk || {};
+  for (const n of Object.keys(ob)) if (!oa[n]) out.push(`séquence ${n} confirmée sur place`);
+  const ga = a.groupes || {}, gb = b.groupes || {};
+  for (const n of new Set([...Object.keys(ga), ...Object.keys(gb)])) {
+    const x = ga[n] || {}, y = gb[n] || {};
+    if ((x.nom || '') !== (y.nom || '')) out.push(`groupe du lot ${n} : ${y.nom || '(vide)'}`);
+    if (!x.ok && y.ok) out.push(`lot ${n} confirmé sur place`);
+  }
+  if ((a.delpro || {}).le !== (b.delpro || {}).le) out.push('données DelPro importées');
+  const ja = ((ancien.reference || {}).journal || [])[0], jb = ((neuf.reference || {}).journal || [])[0];
+  if (jb && (!ja || ja.le !== jb.le)) out.push('référence : ' + jb.quoi);
   const ca = a.carte || {}, cb = b.carte || {};
   for (const n of new Set([...Object.keys(ca), ...Object.keys(cb)])) if (JSON.stringify(ca[n] || {}) !== JSON.stringify(cb[n] || {})) out.push(`tracé du circuit ${n}`);
   if (!!a.sansCarte !== !!b.sansCarte) out.push(b.sansCarte ? 'carte désactivée' : 'carte activée');
@@ -123,6 +134,33 @@ async function montrerHistorique() {
 // ---------- synchronisation ----------
 // Texte d'un wagon tel qu'il est rangé dans la base (sans la date de synchro locale)
 function texteWagon(w) { const c = { ...w }; delete c.maj; return JSON.stringify(c); }
+// Fiche envoyée dans la base. D'habitude { data: texte du wagon }. Un wagon trop lourd (beaucoup de sauvegardes et une photo)
+// est envoyé dans { lourd } : les circuits, presque toujours identiques d'une nuit à l'autre, n'y sont écrits qu'une fois.
+function versFiche(w) {
+  const data = texteWagon(w);
+  if (data.length <= FB_MAX) return { data };
+  const table = [], rang = new Map();
+  const reduit = s => s && s.circuits ? { ...s, circuits: Object.fromEntries(Object.entries(s.circuits).map(([n, p]) => {
+    const t = JSON.stringify(p);
+    if (!rang.has(t)) { rang.set(t, table.length); table.push(p); }
+    return [n, rang.get(t)];
+  })) } : s;
+  const c = { ...w, saves: (w.saves || []).map(reduit) };
+  if (w.ref) c.ref = reduit(w.ref);
+  if (w.reference) c.reference = { ...w.reference, save: reduit(w.reference.save) };
+  return { lourd: texteWagon({ w: c, table }) };
+}
+function deFiche(d) {
+  if (!d.lourd) return JSON.parse(d.data);
+  const { w, table } = JSON.parse(d.lourd);
+  const entier = s => s && s.circuits ? { ...s, circuits: Object.fromEntries(Object.entries(s.circuits).map(([n, i]) => [n, table[i]])) } : s;
+  w.saves = w.saves.map(entier);
+  if (w.ref) w.ref = entier(w.ref);
+  if (w.reference) w.reference.save = entier(w.reference.save);
+  delete w.maj;
+  return w;
+}
+const contenuFiche = d => d.lourd || d.data;
 
 // Toute écriture locale des wagons déclenche un envoi, 2 s plus tard
 const _memSaveLocal = memSave;
@@ -134,23 +172,23 @@ async function envoyer() {
   const m = memLoad(), maintenant = Date.now();
   let modif = false;
   for (const id in m) {
-    const s = texteWagon(m[id]), d = fbDistant[id];
-    if (d && !d.suppr && d.data === s) continue;
+    const fiche = versFiche(m[id]), s = contenuFiche(fiche), d = fbDistant[id];
+    if (d && !d.suppr && contenuFiche(d) === s) continue;
     if (s.length > FB_MAX) {
       if (!fbTropGros[id]) { fbTropGros[id] = 1; alert(`Le wagon ${id} est trop lourd pour être synchronisé (trop de sauvegardes ou de photos). Il reste sur cet appareil.`); }
       continue;
     }
     let ancien = null;
-    try { ancien = d && !d.suppr ? JSON.parse(d.data) : null; } catch (e) {}
+    try { ancien = d && !d.suppr ? deFiche(d) : null; } catch (e) {}
     noterHistorique(id, resumeChangements(ancien, m[id]), (m[id].meta || {}).ferme);
-    fbDistant[id] = { at: maintenant, data: s };
+    fbDistant[id] = { at: maintenant, ...fiche };
     m[id].maj = maintenant; modif = true;
-    ecrireDistant(id, { at: maintenant, data: s, par: fbUser.email || '' });
+    ecrireDistant(id, { at: maintenant, ...fiche, par: fbUser.email || '' });
   }
   // wagons retirés sur cet appareil : retirés pour tout le monde
   for (const id of fbIdsLocaux) if (!m[id] && fbDistant[id] && !fbDistant[id].suppr) {
     let ferme = '';
-    try { ferme = (JSON.parse(fbDistant[id].data).meta || {}).ferme || ''; } catch (e) {}
+    try { ferme = (deFiche(fbDistant[id]).meta || {}).ferme || ''; } catch (e) {}
     noterHistorique(id, ['wagon retiré'], ferme);
     fbDistant[id] = { at: maintenant, suppr: true };
     ecrireDistant(id, { at: maintenant, suppr: true, par: fbUser.email || '' });
@@ -165,13 +203,14 @@ function ecrireDistant(id, val) {
     .finally(() => { fbEnAttente--; majEtatSynchro(); });
 }
 
-// Réception : ce qui vient de la base remplace la version locale quand c'est plus récent
+// Réception : ce qui vient de la base remplace la version locale quand c'est plus récent.
+// Les sauvegardes, elles, sont toujours réunies : deux personnes qui en ajoutent chacune de leur côté ne s'effacent rien.
 function ecouter() {
   if (fbEcoute) fbEcoute();
   fbIdsLocaux = null;
-  fbEcoute = FB.onSnapshot(FB.collection(fbDb, FB_COLL), snap => {
+  fbEcoute = FB.onSnapshot(FB.collection(fbDb, FB_COLL), { includeMetadataChanges: true }, snap => {
     const m = memLoad();
-    let change = false;
+    let change = false, aRenvoyer = false;
     snap.docChanges().forEach(ch => {
       if (ch.type === 'removed') return;
       const id = ch.doc.id, d = ch.doc.data();
@@ -181,16 +220,27 @@ function ecouter() {
         if (loc && (loc.maj || 0) < d.at) { delete m[id]; change = true; }
         return;
       }
-      if (loc && texteWagon(loc) === d.data) { if ((loc.maj || 0) !== d.at) { loc.maj = d.at; change = true; } return; }
-      if (!loc || (loc.maj || 0) < d.at) {
-        try { m[id] = JSON.parse(d.data); m[id].maj = d.at; change = true; } catch (e) {}
-      }
+      if (loc && contenuFiche(versFiche(loc)) === contenuFiche(d)) { if ((loc.maj || 0) !== d.at) { loc.maj = d.at; change = true; } return; }
+      let dist;
+      try { dist = deFiche(d); } catch (e) { return; }
+      if (!loc) { m[id] = { ...dist, maj: d.at }; change = true; return; }
+      const distGagne = (loc.maj || 0) < d.at, [g, autre] = distGagne ? [dist, loc] : [loc, dist];
+      const reunies = fusionSaves(g.saves || [], autre.saves || []);
+      // la référence la plus récente est gardée : une ancienne version de l'appli l'enlève du wagon sans le savoir
+      const ref = autre.reference && (!g.reference || autre.reference.le > g.reference.le) ? autre.reference : g.reference;
+      const plus = ref !== g.reference || JSON.stringify(reunies) !== JSON.stringify(g.saves || []);
+      if (plus) aRenvoyer = true;
+      if (distGagne || plus) { m[id] = { ...g, saves: reunies, maj: distGagne ? d.at : loc.maj, ...(ref && { reference: ref }) }; change = true; }
     });
     if (change) {
       _memSaveLocal(m);
       if (document.body.classList.contains('accueil') && typeof renderMemo === 'function') renderMemo();
     }
-    // premier passage : on envoie ensuite ce que cet appareil a de plus récent ou de nouveau
+    // premier passage : on envoie ensuite ce que cet appareil a de plus récent ou de nouveau.
+    // Pas tant que la réponse vient du cache (hors réseau) : elle est vide, et l'appareil renverrait
+    // ses vieilles versions par-dessus celles des autres au retour du réseau.
+    if (!fbIdsLocaux && snap.metadata.fromCache) { majEtatSynchro(); return; }
+    if (fbIdsLocaux && aRenvoyer) planifierEnvoi();
     if (!fbIdsLocaux) { fbIdsLocaux = new Set(Object.keys(memLoad())); envoyer(); }
     majEtatSynchro();
   }, e => { console.warn('écoute', e); majEtatSynchro(true); });
@@ -208,6 +258,7 @@ addEventListener('offline', () => majEtatSynchro());
 
 // ---------- état de connexion ----------
 FB.onAuthStateChanged(fbAuth, async u => {
+  await stockagePret;   // les wagons de l'appareil doivent être lus avant la synchro
   fbUser = u;
   document.body.classList.remove('attente');
   const pied = document.getElementById('compte');
