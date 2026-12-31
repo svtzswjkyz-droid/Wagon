@@ -296,15 +296,15 @@ async function exportPdf() {
       titre('Lots', 'Lots programmés dans le wagon, avec les plots où ils sont distribués');
       doc.autoTable({
         startY: M + 16, margin: { left: M, right: M },
-        head: [['Lot', 'Circuit', 'Du plot', 'Au plot', 'Longueur (m)', 'Remarques']],
+        head: [['Lot', 'Circuit', 'Du plot', 'Au plot', 'Longueur (m)', 'Côté (relevé)', 'Longueur morte (relevée)', 'Remarques']],
         body: [...lots].sort((a, b) => a.n - b.n).map(l => {
           const pl = s.circuits[l.circuit];
           const lg = pl.slice(l.debut, l.fin).reduce((a, p) => a + p.dist * UNITE_M, 0);
-          return [l.n, cLabel(l.circuit), l.debut, l.fin, fr(lg), lotRemarques(l, lots, s).join(' · ')];
+          return [l.n, cLabel(l.circuit), l.debut, l.fin, fr(lg), lotMain(l.n).cote || '', texteMorte(lotMain(l.n).morte), lotRemarques(l, lots, s).join(' · ')];
         }),
         styles: { font: 'helvetica', fontSize: 10, cellPadding: 1.8, halign: 'center', lineColor: 180, lineWidth: 0.1 },
         headStyles: { fillColor: [31, 63, 166], textColor: 255 },
-        columnStyles: { 1: { halign: 'left' }, 5: { halign: 'left' } }
+        columnStyles: { 1: { halign: 'left' }, 7: { halign: 'left' } }
       });
     }
 

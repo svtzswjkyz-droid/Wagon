@@ -1,13 +1,17 @@
 // Onglet Distribution : séquences et cartes de voyage du wagon (lecture seule),
 // avec contrôles de cohérence. Les mêmes données servent à l'écran, à l'Excel et au PDF.
 // En mode « Comparer avec », l'ancienne valeur est barrée, comme pour les plots.
-// Les noms de recettes et de groupes se saisissent dans l'onglet Référence (sur PC).
+// Les noms de recettes et de groupes se saisissent dans l'onglet Réglage (sur PC).
 
 const DENSITE_MINI = 50;        // kg/m³ : en dessous, la densité d'une séquence est signalée
 const recetteDe = n => ((meta().recettes || {})[n] || '').trim();
 // Nom et statut : ok = { le, par } si la ligne a été confirmée sur place, sinon elle est supposée
 const seqDe = n => ({ nom: recetteDe(n), ok: (meta().recettesOk || {})[n] });
 const groupeDe = n => { const g = (meta().groupes || {})[n] || {}; return { nom: g.nom || '', ok: g.ok }; };
+// Côté de déchargement et longueur morte d'un lot : relevés à la main sur l'écran du wagon, l'outil ne les lit pas dans la sauvegarde.
+// meta.lotsMain[n] = { cote:'Gauche' | 'Droite', morte: mètres, le, par }
+const lotMain = n => (meta().lotsMain || {})[n] || {};
+const texteMorte = v => v === undefined || v === null ? '' : v.toFixed(1).replace('.', ',') + ' m';
 const nomTexte = x => x.nom ? x.nom + (x.ok ? '' : ' (supposé)') : '';
 const nomHtml = x => x.nom ? `${esc(x.nom)} ${x.ok ? '<span class="st ok" title="Confirmé sur place">confirmé</span>' : '<span class="st">supposé</span>'}` : '';
 const groupesDesCartes = (s, nums) => [...new Set(((s.distribution || {}).cartes || []).filter(c => nums.includes(c.n)).flatMap(c => c.lots.map(x => groupeDe(x.lot).nom)))].filter(Boolean).join(', ');

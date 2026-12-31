@@ -92,6 +92,11 @@ function resumeChangements(ancien, neuf) {
     if ((x.nom || '') !== (y.nom || '')) out.push(`groupe du lot ${n} : ${y.nom || '(vide)'}`);
     if (!x.ok && y.ok) out.push(`lot ${n} confirmé sur place`);
   }
+  const la = a.lotsMain || {}, lb = b.lotsMain || {};
+  for (const n of new Set([...Object.keys(la), ...Object.keys(lb)])) if ((la[n] || {}).le !== (lb[n] || {}).le) {
+    const y = lb[n] || {};
+    out.push(`lot ${n}, relevé sur le wagon : côté ${y.cote || '(vide)'}, longueur morte ${texteMorte(y.morte) || '(vide)'}`);
+  }
   if ((a.delpro || {}).le !== (b.delpro || {}).le) out.push('données DelPro importées');
   const ja = ((ancien.reference || {}).journal || [])[0], jb = ((neuf.reference || {}).journal || [])[0];
   if (jb && (!ja || ja.le !== jb.le)) out.push('réglage validé : ' + jb.quoi);

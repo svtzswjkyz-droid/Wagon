@@ -1,6 +1,7 @@
 // Réglage de référence d'un wagon : la sauvegarde validée, les noms (recettes, groupes) et les données DelPro.
 // Rangé avec le wagon, donc synchronisé : w.reference = { save, corrigee, le, par, journal:[{ le, par, quoi }] },
-// meta.recettes / recettesOk (séquence ↔ recette), meta.groupes (lot ↔ groupe d'animaux), meta.delpro.
+// meta.recettes / recettesOk (séquence ↔ recette), meta.groupes (lot ↔ groupe d'animaux),
+// meta.lotsMain (côté de déchargement et longueur morte relevés sur le wagon), meta.delpro.
 // Saisie sur PC seulement (peutEditer) ; tout se lit sur téléphone.
 
 const qui = () => (typeof fbUser !== 'undefined' && fbUser && fbUser.email) || 'inconnu';
@@ -103,7 +104,10 @@ function aRemettre(s, r) {
     if (!o) return [val('Lot utilisé', 'Non', texteLot(q))];
     if (!q) l.push(val('Lot utilisé', 'Oui', 'lot absent de la sauvegarde'));
     for (const [k, nom] of [['circuit', 'Circuit'], ['debut', 'Plot de début'], ['fin', 'Plot de fin']]) if (!q || q[k] !== o[k]) l.push(val(nom, o[k], q ? q[k] : 'absent'));
-    if (!q) l.push(val('Côté de déchargement et longueur morte', 'à voir sur place', '?', 'pas lus par l\'outil'));
+    if (!q) {
+      const x = lotMain(n), note = x.le ? `relevé enregistré le ${jourDe(x.le)} par ${nomQui(x.par)}` : 'pas lu dans la sauvegarde';
+      l.push(val('Côté de déchargement', x.cote || 'à voir sur place', '?', x.cote ? note : 'jamais relevé'), val('Longueur morte', texteMorte(x.morte) || 'à voir sur place', '?', texteMorte(x.morte) ? note : 'jamais relevée'));
+    }
     return l;
   });
   bloc('Carte de voyage', 'carte', n => {
@@ -203,13 +207,15 @@ function fenetreCorriger() {
 }
 
 // ---- Onglet Réglage validé ----
-// Noms tapés mais pas encore enregistrés : { id, seq:{ n:{ nom, ok } }, lot:{…} }. Rien n'est gardé tant qu'on n'a pas cliqué sur « Enregistrer ».
+// Saisie pas encore enregistrée : { id, seq:{ n:{ nom, ok } }, lot:{ n:{ nom, ok, cote, morte } } }. Rien n'est gardé tant qu'on n'a pas cliqué sur « Enregistrer ».
 let brouillon = null;
 const brouillonDe = () => brouillon && brouillon.id === serial ? brouillon : null;
 addEventListener('beforeunload', e => { if (brouillon) e.preventDefault(); });
 function enregistrerNoms() {
   const b = brouillonDe();
-  if (!b) return;
+  if (!b) return true;
+  const faux = Object.keys(b.lot).find(n => !/^(\d{1,3}([.,]\d)?)?$/.test(b.lot[n].morte));
+  if (faux) { alert(`Lot ${faux} : longueur morte en mètres, une décimale au plus (exemple : 1,5).`); return false; }
   setMeta(m => {
     const ok = { le: Date.now(), par: qui() };
     for (const [n, x] of Object.entries(b.seq)) {
@@ -222,23 +228,36 @@ function enregistrerNoms() {
       const avant = (m.groupes || {})[n] || {};
       m.groupes = m.groupes || {};
       if (x.nom) m.groupes[n] = { nom: x.nom, ...(x.ok && { ok: avant.nom === x.nom && avant.ok ? avant.ok : ok }) }; else delete m.groupes[n];
+      const o = (m.lotsMain || {})[n] || {}, morte = x.morte === '' ? null : +x.morte.replace(',', '.');
+      if ((o.cote || '') !== x.cote || (o.morte === undefined ? null : o.morte) !== morte) {
+        m.lotsMain = m.lotsMain || {};
+        if (x.cote || morte !== null) m.lotsMain[n] = { cote: x.cote, morte, ...ok }; else delete m.lotsMain[n];
+      }
     }
   });
   brouillon = null;
+  return true;
 }
 function referenceHtml() {
   const r = refReglage(), mt = meta(), s = saves[+document.getElementById('selMain').value] || saves[0], dp = mt.delpro || {}, ed = peutEditer;
   const src = r ? lotsReels(r.save) : s, seqs = new Set(), lots = new Set();
   for (const x of [src, saves[0]]) { ((x.distribution || {}).sequences || []).forEach(q => seqs.add(q.n)); (x.lots || []).forEach(l => lots.add(l.n)); }
   Object.keys(mt.recettes || {}).forEach(n => seqs.add(+n));
-  Object.keys(mt.groupes || {}).forEach(n => lots.add(+n));
+  Object.keys(mt.groupes || {}).concat(Object.keys(mt.lotsMain || {})).forEach(n => lots.add(+n));
   const tri = x => [...x].sort((a, b) => a - b);
   const br = brouillonDe();
   const statut = (t, n, x, y) => ed ? `<select data-st="${t}" data-n="${n}" aria-label="Statut"${y.nom ? '' : ' disabled'}><option value="">${y.nom ? 'supposé' : ''}</option><option value="1"${y.nom && y.ok ? ' selected' : ''}>confirmé sur place</option></select>${x.ok && x.ok.le && !(br && br[t][n]) ? `<small>${esc(nomQui(x.ok.par))}, ${jourDe(x.ok.le)}</small>` : ''}`
     : !x.nom ? '' : x.ok ? 'confirmé sur place' : 'supposé';
   const ligne = (t, n, x, plus, liste) => {
     const y = (br && br[t][n]) || x;
-    return `<tr><td><b>${n}</b></td><td>${plus}</td><td class="lc">${ed ? `<input class="cname" data-nom="${t}" data-n="${n}" list="${liste}" value="${esc(y.nom)}">` : esc(x.nom)}</td><td>${statut(t, n, x, y)}</td></tr>`;
+    return `<tr><td><b>${n}</b></td><td>${plus}</td><td class="lc">${ed ? `<input class="cname" data-nom="${t}" data-n="${n}" list="${liste}" value="${esc(y.nom)}">` : esc(x.nom)}</td><td>${statut(t, n, x, y)}</td>${t === 'lot' ? releve(n) : ''}</tr>`;
+  };
+  // côté et longueur morte d'un lot
+  const releve = n => {
+    const o = lotMain(n), y = br && br.lot[n], cote = y ? y.cote : o.cote || '', morte = y ? y.morte : texteMorte(o.morte).replace(' m', '');
+    if (!ed) return `<td>${esc(o.cote || '')}</td><td>${texteMorte(o.morte)}</td>`;
+    return `<td><select data-cote="${n}" aria-label="Côté de déchargement du lot ${n}">${['', 'Gauche', 'Droite'].map(v => `<option${v === cote ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
+      <td><input data-morte="${n}" class="morte" inputmode="decimal" aria-label="Longueur morte du lot ${n} en mètres" value="${esc(morte)}">${o.le && !y ? `<small>${esc(nomQui(o.par))}, ${jourDe(o.le)}</small>` : ''}</td>`;
   };
   const dist = src.distribution || { sequences: [], cartes: [] };
   let h = '<div class="refv">';
@@ -248,13 +267,14 @@ function referenceHtml() {
   h += ed ? `<div class="bbts"><button id="rValider">Valider la sauvegarde du ${esc(jourDe(s.date))}</button>${r ? '<button id="rCorriger">Corriger à la main</button>' : ''}</div>
     <p class="petit-gris">La sauvegarde à valider est celle choisie dans « Sauvegarde affichée ».</p>` : '<p class="petit-gris">Lecture seule : cet onglet se remplit sur PC.</p>';
   h += `<h3>Séquences et recettes DelPro</h3><table class="lots"><tr><th>Séquence</th><th>Carte</th><th>Recette DelPro</th><th>Statut</th></tr>${tri(seqs).map(n => ligne('seq', n, seqDe(n), ((dist.sequences.find(q => q.n === n) || {}).cartes || []).join(', ') || 'aucune', 'dlRec')).join('')}</table>`;
-  h += `<h3>Lots et groupes d'animaux</h3><table class="lots"><tr><th>Lot</th><th>Cartes</th><th>Groupe d'animaux</th><th>Statut</th></tr>${tri(lots).map(n => ligne('lot', n, groupeDe(n), dist.cartes.filter(c => c.lots.some(x => x.lot === n)).map(c => c.n).join(', ') || 'aucune', 'dlGr')).join('')}</table>`;
+  h += `<h3>Lots et groupes d'animaux</h3><table class="lots"><tr><th>Lot</th><th>Cartes</th><th>Groupe d'animaux</th><th>Statut</th><th>Côté<span class="pc"> de déchargement</span></th><th>Longueur morte (m)</th></tr>${tri(lots).map(n => ligne('lot', n, groupeDe(n), dist.cartes.filter(c => c.lots.some(x => x.lot === n)).map(c => c.n).join(', ') || 'aucune', 'dlGr')).join('')}</table>
+    <p class="petit-gris">Côté et longueur morte : à relever sur l'écran du wagon, menu « Réglage des lots ». La sauvegarde ne les donne pas à l'outil.</p>`;
   if (ed) {
     const rec = [...new Set([...(dp.preparations || []).map(x => x.recette), ...(dp.profils || []).map(x => x.nom)])];
     const gr = [...new Set((dp.profils || []).filter(x => x.groupes).map(x => `Groupe ${x.groupes} (${x.nom})`))];
     h += `<datalist id="dlRec">${rec.map(x => `<option value="${esc(x)}">`).join('')}</datalist><datalist id="dlGr">${gr.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
   }
-  if (ed) h += `<div id="noms" class="noms${br ? '' : ' hidden'}"><span>Noms pas encore enregistrés</span><button id="nAnnuler" class="gris">Annuler</button><button id="nOk">Enregistrer</button></div>`;
+  if (ed) h += `<div id="noms" class="noms${br ? '' : ' hidden'}"><span>Modifications pas encore enregistrées</span><button id="nAnnuler" class="gris">Annuler</button><button id="nOk">Enregistrer</button></div>`;
   if (dp.preparations || dp.profils) h += '<h3>Données DelPro</h3>';
   if (dp.preparations) h += `<p><b>Préparations</b> lues dans le rapport groupe (${esc(dp.jours.join(' et '))}) : pour chacune, sa dernière ligne. L'heure est le début réel, pas l'heure programmée. Le N° est le « N° lot » du rapport, pas un lot du wagon.</p>
     <table class="lots"><tr><th>N°</th><th>Début réel</th><th>Recette</th><th>Poids objectif (kg)</th><th>Séquence</th></tr>${dp.preparations.map(x => `<tr><td>${x.n}</td><td>${esc(x.jour)} ${esc(x.heure)}</td><td class="lc">${esc(x.recette)}</td><td>${x.poids === null ? '?' : x.poids}</td><td>${tri(seqs).filter(n => recetteDe(n) === x.recette).map(n => n + (seqDe(n).ok ? '' : ' (supposé)')).join(', ')}</td></tr>`).join('')}</table>`;
@@ -275,19 +295,22 @@ function referenceActions() {
   // saisie : gardée dans le brouillon jusqu'à « Enregistrer ». Un nom changé redevient « supposé ».
   document.querySelectorAll('#panel [data-nom]').forEach(x => {
     const t = x.dataset.nom, n = x.dataset.n, st = document.querySelector(`#panel [data-st="${t}"][data-n="${n}"]`);
+    const cote = document.querySelector(`#panel [data-cote="${n}"]`), morte = document.querySelector(`#panel [data-morte="${n}"]`);
     const note = () => {
       if (!brouillonDe()) brouillon = { id: serial, seq: {}, lot: {} };
       const nom = x.value.trim();
       st.disabled = !nom;
       st.options[0].textContent = nom ? 'supposé' : '';
       brouillon[t][n] = { nom, ok: !!(nom && st.value) };
+      if (t === 'lot') Object.assign(brouillon.lot[n], { cote: cote.value, morte: morte.value.trim() });
       document.getElementById('noms').classList.remove('hidden');
     };
     x.oninput = () => { st.value = ''; note(); };
     st.onchange = note;
+    if (t === 'lot') { cote.onchange = note; morte.oninput = note; }
   });
   document.getElementById('nAnnuler').onclick = () => { brouillon = null; render(); };
-  document.getElementById('nOk').onclick = () => { enregistrerNoms(); render(); };
+  document.getElementById('nOk').onclick = () => { if (enregistrerNoms()) render(); };
   document.getElementById('dpIn').onchange = async e => {
     const fl = [...e.target.files], ko = [], lu = {};
     e.target.value = '';

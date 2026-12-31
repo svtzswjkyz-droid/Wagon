@@ -456,3 +456,5 @@ body.verrou { overflow:hidden; }
 .noms.hidden { display:none; }
 .noms span { flex:1; }
 .noms button { background:var(--bleu); color:#fff; min-height:42px; font-size:15px; } .noms button.gris { background:var(--clair); color:var(--bleu); }
+.refv .morte { width:80px; font-size:15px; padding:6px 8px; border:1px solid #c5cce0; border-radius:5px; }
+@media (max-width:700px) { .pc { display:none; } .refv table.lots { font-size:12px; } .refv table.lots td, .refv table.lots th { padding:6px 3px; } }

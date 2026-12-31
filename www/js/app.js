@@ -563,19 +563,20 @@ function lotsHtml(s, c) {
   if (!s.lots.length) return '<p>Aucun lot programmé.</p>';
   // un seul tableau pour tout le wagon : tous les circuits sont sur la même page
   const tri = [...s.lots].sort((a, b) => a.circuit - b.circuit || a.debut - b.debut || a.n - b.n);
-  const avecRem = tri.some(l => lotRemarques(l, s.lots, s).length), avecGr = tri.some(l => groupeDe(l.n).nom);
+  const avecRem = tri.some(l => lotRemarques(l, s.lots, s).length), avecGr = tri.some(l => groupeDe(l.n).nom), avecMain = tri.some(l => lotMain(l.n).le);
   const avant = c && c.lots;   // comparaison : ancienne valeur barrée
-  let h = `<table class="lots"><tr><th>Lot</th>${avecGr ? '<th>Groupe</th>' : ''}<th>Circuit</th><th>Du plot</th><th>Au plot</th>${avecRem ? '<th>Remarques</th>' : ''}</tr>`;
+  let h = `<table class="lots"><tr><th>Lot</th>${avecGr ? '<th>Groupe</th>' : ''}<th>Circuit</th><th>Du plot</th><th>Au plot</th>${avecMain ? '<th>Côté</th><th>Longueur morte</th>' : ''}${avecRem ? '<th>Remarques</th>' : ''}</tr>`;
   for (const l of tri) {
     const rem = lotRemarques(l, s.lots, s), o = avant && avant.find(x => x.n === l.n);
     const td = (k, f, cl) => !avant ? `<td class="${cl}">${f(l[k])}</td>` : !o ? `<td class="${cl} chg">${f(l[k])}</td>`
       : `<td class="${cl}${o[k] !== l[k] ? ' chg' : ''}">${o[k] !== l[k] ? `<span class="old">${f(o[k])}</span>` : ''}${f(l[k])}</td>`;
     h += `<tr data-c="${l.circuit}" data-p="${l.debut}"><td${avant && !o ? ' class="chg"' : ''}><b>Lot ${l.n}</b>${avant && !o ? ' (ajouté)' : ''}</td>${avecGr ? `<td class="lc">${nomHtml(groupeDe(l.n))}</td>` : ''}`
       + td('circuit', x => esc(cLabel(x)), 'lc') + td('debut', x => x, '') + td('fin', x => x, '')
+      + (avecMain ? `<td>${esc(lotMain(l.n).cote || '')}</td><td>${texteMorte(lotMain(l.n).morte)}</td>` : '')
       + (avecRem ? `<td class="${rem.length ? 'warn' : ''} rem">${esc(rem.join(' · '))}</td>` : '') + '</tr>';
   }
   for (const o of (avant || []).filter(x => !s.lots.some(l => l.n === x.n)))
-    h += `<tr><td class="chg"><span class="old">Lot ${o.n}</span></td><td class="chg" colspan="${3 + avecGr + avecRem}">Lot supprimé (était ${esc(cLabel(o.circuit))}, plots ${o.debut} à ${o.fin})</td></tr>`;
+    h += `<tr><td class="chg"><span class="old">Lot ${o.n}</span></td><td class="chg" colspan="${3 + avecGr + avecRem + 2 * avecMain}">Lot supprimé (était ${esc(cLabel(o.circuit))}, plots ${o.debut} à ${o.fin})</td></tr>`;
   return h + '</table><p class="petit-gris">Touche un lot pour voir ses plots dans le tableau du circuit.</p>';
 }
 // Case "Lot" du tableau d'un circuit : début / fin des lots sur ce plot
@@ -593,15 +594,15 @@ function addLotsSheet(wb, s) {
   const thin = { style:'thin', color:{ rgb:'808080' } }, border = { top:thin, bottom:thin, left:thin, right:thin };
   const head = { font:{ name:'Arial', sz:10, bold:true, color:{ rgb:'FFFFFF' } }, fill:{ fgColor:{ rgb:'1F3FA6' } }, alignment:{ horizontal:'center', wrapText:true }, border };
   const cell = { font:{ name:'Arial', sz:10 }, alignment:{ horizontal:'center', vertical:'center', wrapText:true }, border };
-  const rows = [['Lot','Circuit','Du plot','Au plot','Badges','Remarques']];
-  for (const l of [...s.lots].sort((a, b) => a.circuit - b.circuit || a.debut - b.debut)) rows.push([l.n, cLabel(l.circuit), l.debut, l.fin, lotBadges(l, s).join('\n'), lotRemarques(l, s.lots, s).join(' · ')]);
+  const rows = [['Lot','Circuit','Du plot','Au plot','Côté de déchargement (relevé)','Longueur morte (relevée)','Badges','Remarques']];
+  for (const l of [...s.lots].sort((a, b) => a.circuit - b.circuit || a.debut - b.debut)) rows.push([l.n, cLabel(l.circuit), l.debut, l.fin, lotMain(l.n).cote || '', texteMorte(lotMain(l.n).morte), lotBadges(l, s).join('\n'), lotRemarques(l, s.lots, s).join(' · ')]);
   const ws = XLSX.utils.aoa_to_sheet(rows);
-  for (let r = 0; r < rows.length; r++) for (let c = 0; c < 6; c++) {
+  for (let r = 0; r < rows.length; r++) for (let c = 0; c < 8; c++) {
     const ref = XLSX.utils.encode_cell({ r, c });
     if (!ws[ref]) ws[ref] = { t:'s', v:'' };
     ws[ref].s = r === 0 ? head : cell;
   }
-  ws['!cols'] = [{ wch:6 }, { wch:28 }, { wch:9 }, { wch:9 }, { wch:14 }, { wch:24 }];
+  ws['!cols'] = [{ wch:6 }, { wch:28 }, { wch:9 }, { wch:9 }, { wch:16 }, { wch:16 }, { wch:14 }, { wch:24 }];
   XLSX.utils.book_append_sheet(wb, ws, 'Lots');
 }
 
@@ -873,7 +874,7 @@ if (natif && Capacitor.Plugins.App) Capacitor.Plugins.App.addListener('backButto
   else Capacitor.Plugins.App.exitApp();
 });
 document.getElementById('btnHome').onclick = () => {
-  if (brouillon) { if (confirm('Enregistrer les noms tapés dans « Réglage » ?')) enregistrerNoms(); brouillon = null; }
+  if (brouillon) { if (confirm('Enregistrer les modifications de l\'onglet « Réglage » ?') && !enregistrerNoms()) return; brouillon = null; }
   document.body.classList.add('accueil');
   document.getElementById('view').classList.add('hidden');
   document.getElementById('drop').classList.remove('hidden');
