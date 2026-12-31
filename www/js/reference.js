@@ -7,7 +7,9 @@ const qui = () => (typeof fbUser !== 'undefined' && fbUser && fbUser.email) || '
 const nomQui = m => String(m || '?').split('@')[0];
 const jourHeure = t => new Date(t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 const jourDe = t => t ? new Date(t).toLocaleDateString('fr-FR') : '?';
-const refReglage = () => (memLoad()[serial] || {}).reference || null;
+// une référence qui n'a pas les badges du wagon (sauvegardes de deux wagons mélangées) est ignorée
+const refValable = (r, s) => r && s && memesBadges(r.save, s) ? r : null;
+const refReglage = () => refValable((memLoad()[serial] || {}).reference, saves[0]);
 const copieSave = s => JSON.parse(JSON.stringify({ ...s, date: s.date ? +s.date : null }));
 
 function setReference(save, corrigee, quoi) {
@@ -23,9 +25,9 @@ const texteReference = r => `sauvegarde du ${jourDe(r.save.date)}${r.corrigee ? 
 function etatReference(w) {
   const s = (w.saves || [])[0];
   if (!s) return { n: -2, txt: '', cls: '' };
-  if (!w.reference) return { n: -1, txt: 'Pas de réglage validé', cls: 'sans' };
+  if (!refValable(w.reference, s)) return { n: -1, txt: 'Pas de réglage validé', cls: 'sans' };
   const n = nbEcarts(ecarts(lotsReels(s), lotsReels(w.reference.save)));
-  return n ? { n, txt: `S'écarte de sa référence : ${pluriel(n, 'différence')}`, cls: 'ecart' } : { n: 0, txt: 'Conforme à sa référence', cls: 'bon' };
+  return n ? { n, txt: `Différent du réglage validé : ${pluriel(n, 'différence')}`, cls: 'ecart' } : { n: 0, txt: 'Conforme au réglage validé', cls: 'bon' };
 }
 
 // ---- Bandeau à l'ouverture ----
@@ -36,7 +38,7 @@ function bandeauReference(box) {
   box.className = 'depuis ' + (n ? 'chg' : 'idem');
   box.innerHTML = !n ? `Dernière sauvegarde (${jourDe(s.date)}) conforme au réglage validé.${e.notes.map(x => `<br><small>${esc(x)}</small>`).join('')}`
     : `<b>La sauvegarde du ${jourDe(s.date)} s'écarte du réglage validé : ${pluriel(n, 'différence')}</b>
-      <div class="petit">Référence : ${esc(texteReference(r))}</div>${ecartsHtml(e)}
+      <div class="petit">Réglage validé : ${esc(texteReference(r))}</div>${ecartsHtml(e)}
       <div class="bbts">${peutEditer ? '<button id="bVoulue">Modification voulue</button>' : ''}<button id="bPasNormal">Pas normal</button></div>
       ${peutEditer ? '' : '<div class="petit">Pour valider une modification voulue, ouvre l\'outil sur un PC.</div>'}`;
   if (n) {
@@ -59,14 +61,14 @@ function apresReference() { renderDepuis(); render(); }
 function fenetreVoulue(e) {
   const s = saves[0], r = refReglage();
   const fermer = fenetre(`<h2>Modification voulue</h2>
-    <p>Coche ce qui est voulu. Le reste garde la valeur de la référence et continuera d'être signalé.</p>
+    <p>Coche ce qui est voulu. Le reste garde l'ancienne valeur validée et continuera d'être signalé.</p>
     <div class="choix">${e.liste.map((x, i) => `<label><input type="checkbox" data-i="${i}" checked><span><b>${x.nom} :</b> ${esc(x.quoi.join(' ; '))}</span></label>`).join('')}</div>
     <div class="qrb"><button id="qrClose" class="gris">Annuler</button><button id="rMain" class="gris">Corriger à la main</button><button id="rOk">Valider</button></div>`);
   document.getElementById('rMain').onclick = () => { fermer(); fenetreCorriger(); };
   document.getElementById('rOk').onclick = () => {
     const pris = e.liste.filter((_, i) => document.querySelector(`#qrBox [data-i="${i}"]`).checked);
     if (!pris.length) { alert('Aucune ligne cochée.'); return; }
-    if (pris.length === e.liste.length) setReference(s, false, `modification voulue : la sauvegarde du ${jourDe(s.date)} devient la référence`);
+    if (pris.length === e.liste.length) setReference(s, false, `modification voulue : la sauvegarde du ${jourDe(s.date)} devient le réglage validé`);
     else setReference(reprendre(r.save, s, pris.map(x => x.cle)), true, `modification voulue : ${pris.map(x => x.nom).join(', ')} (sauvegarde du ${jourDe(s.date)})`);
     fermer(); apresReference();
   };
@@ -117,7 +119,6 @@ function aRemettre(s, r) {
     const co = o ? o.cartes : [], cq = q ? q.cartes : [], dq = q ? densiteSequence(q).valeur + ' kg/m³' : '?';
     if (o && (!q || q.densA !== o.densA || q.densB !== o.densB)) l.push(val('Densité', densiteSequence(o).valeur + ' kg/m³', dq, A_CONFIRMER ? 'à confirmer' : ''));
     for (let i = 0; i < Math.max(co.length, cq.length); i++) if ((co[i] || 0) !== (cq[i] || 0)) l.push(val('Carte, ligne ' + (i + 1), co[i] || 0, cq[i] || 0));
-    if (o && q && o.code !== undefined && q.code !== undefined && o.code !== q.code) l.push(val('Code dans le fichier', o.code, q.code, 'sens à confirmer : on ne sait pas à quel réglage de l\'écran il correspond'));
     return l;
   });
   bloc('Modification des plots', 'circuit', n => {
@@ -135,12 +136,12 @@ function aRemettre(s, r) {
 function fenetrePasNormal() {
   const r = refReglage(), l = aRemettre(saves[0], lotsReels(r.save));
   fenetre(`<h2>Valeurs à remettre sur le wagon</h2>
-    <p>Référence : ${esc(texteReference(r))}.</p>
+    <p>Réglage validé : ${esc(texteReference(r))}.</p>
     <p>Mets le wagon en mode manuel, ouvre les menus de paramétrage, puis suis la liste menu par menu. Enregistre chaque écran.</p>
     ${l.map(m => `<h3>Menu « ${m.menu} »</h3>${m.blocs.map(b => `<table class="remet"><caption>${b.titre}</caption><tr><th>Réglage</th><th>À mettre</th><th>Dans le wagon</th></tr>
       ${b.lignes.map(x => `<tr><td>${esc(x.nom)}${x.note ? `<small>${esc(x.note)}</small>` : ''}</td><td><b>${esc(x.mettre)}</b></td><td>${esc(x.actuel)}</td></tr>`).join('')}</table>`).join('')}`).join('')}
     <p class="petit-gris">« Dans le wagon » = sauvegarde du ${esc(fmtDate(saves[0].date))} : regarde l'écran avant de changer, le réglage a pu bouger depuis. Une carte n'est valide que si ses pourcentages font 100 %.
-    À la fin, coupe puis remets le wagon sous tension pour enregistrer (guide Lucas D370-021, §10.6 et §10.9). Vérifie avec la sauvegarde du lendemain.</p>
+    À la fin, coupe puis remets le wagon sous tension pour enregistrer (guide Lucas D370-021, §10.6 et §10.9). Vérifie avec une nouvelle sauvegarde.</p>
     <div class="qrb"><button id="qrClose">Fermer</button></div>`);
 }
 
@@ -148,15 +149,15 @@ function fenetrePasNormal() {
 const lireLotsTexte = t => t.split(/[,;\n]+/).map(x => x.trim()).filter(Boolean).map(x => { const m = /^(\d+)\s*=\s*(\d+)\s*%?$/.exec(x); return m ? { lot: +m[1], pct: +m[2] } : null; });
 function fenetreCorriger() {
   const r = refReglage(), v = copieSave(r.save), d = v.distribution;
-  if (!d || !v.lots) { alert('Les séquences, cartes ou lots de cette référence sont illisibles : correction à la main impossible.'); return; }
+  if (!d || !v.lots) { alert('Les séquences, cartes ou lots de ce réglage sont illisibles : correction à la main impossible.'); return; }
   const inp = (k, val, l) => `<td><input data-k="${k}" value="${esc(val === undefined || val === null ? '' : val)}"${l ? ` style="width:${l}px"` : ''}></td>`;
   const vide = { n: '', cartes: [], lots: [] };
-  const seq = q => `<tr data-t="seq">${inp('n', q.n)}${inp('cartes', q.cartes.join(', '), 110)}${inp('dens', q.n ? densiteSequence(q).valeur : '')}${inp('code', q.code)}</tr>`;
+  const seq = q => `<tr data-t="seq">${inp('n', q.n)}${inp('cartes', q.cartes.join(', '), 110)}${inp('dens', q.n ? densiteSequence(q).valeur : '')}</tr>`;
   const carte = c => `<tr data-t="carte">${inp('n', c.n)}${inp('poids', c.poids)}${inp('lots', c.lots.map(x => x.lot + '=' + x.pct).join(', '), 330)}</tr>`;
   const lot = l => `<tr data-t="lot">${inp('n', l.n)}${inp('circuit', l.circuit)}${inp('debut', l.debut)}${inp('fin', l.fin)}</tr>`;
-  const fermer = fenetre(`<h2>Corriger la référence à la main</h2>
-    <p>Ici tu changes la référence dans l'outil, pas le wagon. Vide un numéro pour supprimer la ligne. Les plots se corrigent en validant une sauvegarde.</p>
-    <h3>Séquences</h3><table class="corr"><tr><th>N°</th><th>Cartes, dans l'ordre</th><th>Densité${A_CONFIRMER}</th><th>Code${SENS_CODE}</th></tr>${[...d.sequences, vide].map(seq).join('')}</table>
+  const fermer = fenetre(`<h2>Corriger le réglage validé à la main</h2>
+    <p>Ici tu changes le réglage validé dans l'outil, pas le wagon. Vide un numéro pour supprimer la ligne. Les plots se corrigent en validant une sauvegarde.</p>
+    <h3>Séquences</h3><table class="corr"><tr><th>N°</th><th>Cartes, dans l'ordre</th><th>Densité${A_CONFIRMER}</th></tr>${[...d.sequences, vide].map(seq).join('')}</table>
     <h3>Cartes de voyage</h3><table class="corr"><tr><th>N°</th><th>Poids cible (kg)</th><th>Lots, dans l'ordre (lot=%)</th></tr>${[...d.cartes, vide].map(carte).join('')}</table>
     <h3>Lots</h3><table class="corr"><tr><th>N°</th><th>Circuit</th><th>Du plot</th><th>Au plot</th></tr>${[...v.lots, vide].map(lot).join('')}</table>
     <p id="cErr" class="err"></p>
@@ -188,7 +189,8 @@ function fenetreCorriger() {
         const inconnue = l.find(y => !cartes.some(z => z.n === y));
         if (inconnue !== undefined) throw `${nom} : la carte ${inconnue} n'existe pas.`;
         const q = { n: ent(x.n, 'Numéro de séquence', 33), densA: dens % 256, densB: Math.floor(dens / 256), cartes: l };
-        if (x.code !== '') q.code = ent(x.code, nom + ', code', 255);
+        const avant = d.sequences.find(y => y.n === q.n);
+        if (avant && avant.code !== undefined) q.code = avant.code;
         return q;
       }), 'Séquences');
       const neuf = { ...v, lots, distribution: { ...d, cartes, sequences } }, e = ecarts(neuf, r.save);
@@ -200,7 +202,6 @@ function fenetreCorriger() {
 }
 
 // ---- Onglet Référence ----
-let depDonnees = {};          // exports DelPro ouverts pour le dépannage : { id, rapport, balance }, jamais enregistrés
 function referenceHtml() {
   const r = refReglage(), mt = meta(), s = saves[+document.getElementById('selMain').value] || saves[0], dp = mt.delpro || {}, ed = peutEditer;
   const src = r ? lotsReels(r.save) : s, seqs = new Set(), lots = new Set();
@@ -212,9 +213,12 @@ function referenceHtml() {
     : x.ok ? 'confirmé sur place' : 'supposé';
   const ligne = (t, n, x, plus, liste) => `<tr><td><b>${n}</b></td><td>${plus}</td><td class="lc">${ed ? `<input class="cname" data-nom="${t}" data-n="${n}" list="${liste}" value="${esc(x.nom)}">` : esc(x.nom)}</td><td>${statut(t, n, x)}</td></tr>`;
   const dist = src.distribution || { sequences: [], cartes: [] };
-  let h = `<div class="refv"><h3>Réglage validé</h3><p>${r ? esc(texteReference(r).replace(/^s/, 'S')) + '.' : 'Aucun réglage validé pour ce wagon.'}</p>`;
+  let h = '<div class="refv">';
+  if (ed) h += `<div class="imp"><label class="btn">Importer des exports DelPro (.csv)<input id="dpIn" type="file" accept=".csv" multiple class="hidden"></label>
+    <span>Fichiers possibles : <b>Profils aliment</b> et <b>Rapport groupe</b>.${dp.le ? ` Dernier import le ${jourHeure(dp.le)} par ${esc(nomQui(dp.par))}.` : ''}</span></div>`;
+  h += `<h3>Réglage validé</h3><p>${r ? esc(texteReference(r).replace(/^s/, 'S')) + '.' : 'Aucun réglage validé pour ce wagon.'}</p>`;
   h += ed ? `<div class="bbts"><button id="rValider">Valider la sauvegarde du ${esc(jourDe(s.date))}</button>${r ? '<button id="rCorriger">Corriger à la main</button>' : ''}</div>
-    <p class="petit-gris">La sauvegarde à valider est celle choisie dans « Sauvegarde affichée ».</p>` : '<p class="petit-gris">Lecture seule : la référence se remplit sur PC.</p>';
+    <p class="petit-gris">La sauvegarde à valider est celle choisie dans « Sauvegarde affichée ».</p>` : '<p class="petit-gris">Lecture seule : cet onglet se remplit sur PC.</p>';
   h += `<h3>Séquences et recettes DelPro</h3><table class="lots"><tr><th>Séquence</th><th>Carte</th><th>Recette DelPro</th><th>Statut</th></tr>${tri(seqs).map(n => ligne('seq', n, seqDe(n), ((dist.sequences.find(q => q.n === n) || {}).cartes || []).join(', ') || 'aucune', 'dlRec')).join('')}</table>`;
   h += `<h3>Lots et groupes d'animaux</h3><table class="lots"><tr><th>Lot</th><th>Cartes</th><th>Groupe d'animaux</th><th>Statut</th></tr>${tri(lots).map(n => ligne('lot', n, groupeDe(n), dist.cartes.filter(c => c.lots.some(x => x.lot === n)).map(c => c.n).join(', ') || 'aucune', 'dlGr')).join('')}</table>`;
   if (ed) {
@@ -222,13 +226,10 @@ function referenceHtml() {
     const gr = [...new Set((dp.profils || []).filter(x => x.groupes).map(x => `Groupe ${x.groupes} (${x.nom})`))];
     h += `<datalist id="dlRec">${rec.map(x => `<option value="${esc(x)}">`).join('')}</datalist><datalist id="dlGr">${gr.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
   }
-  h += '<h3>Données DelPro</h3>' + (ed ? `<label class="btn small">Importer des exports DelPro (.csv)<input id="dpIn" type="file" accept=".csv" multiple class="hidden"></label>
-    <p class="petit-gris">Profils aliment et rapport groupe pour remplir la référence ; rapport groupe et historique de l'état de la balance pour le dépannage.</p>` : '');
+  if (dp.preparations || dp.profils) h += '<h3>Données DelPro</h3>';
   if (dp.preparations) h += `<p><b>Préparations</b> lues dans le rapport groupe (${esc(dp.jours.join(' et '))}) : pour chacune, sa dernière ligne. L'heure est le début réel, pas l'heure programmée. Le N° est le « N° lot » du rapport, pas un lot du wagon.</p>
     <table class="lots"><tr><th>N°</th><th>Début réel</th><th>Recette</th><th>Poids objectif (kg)</th><th>Séquence</th></tr>${dp.preparations.map(x => `<tr><td>${x.n}</td><td>${esc(x.jour)} ${esc(x.heure)}</td><td class="lc">${esc(x.recette)}</td><td>${x.poids === null ? '?' : x.poids}</td><td>${tri(seqs).filter(n => recetteDe(n) === x.recette).map(n => n + (seqDe(n).ok ? '' : ' (supposé)')).join(', ')}</td></tr>`).join('')}</table>`;
   if (dp.profils) h += `<p><b>Profils aliment</b></p><table class="lots"><tr><th>N°</th><th>Profil</th><th>Groupe DelPro</th></tr>${dp.profils.map(x => `<tr><td>${x.n === null ? '' : x.n}</td><td class="lc">${esc(x.nom)}${x.actif ? '' : ' (inactif)'}</td><td>${esc(x.groupes)}</td></tr>`).join('')}</table>`;
-  if (dp.le) h += `<p class="petit-gris">Importé le ${jourHeure(dp.le)} par ${esc(nomQui(dp.par))}.</p>`;
-  if (depDonnees.id === serial) h += depannageHtml(depannage(depDonnees.rapport, depDonnees.balance));
   if (r && r.journal.length) h += `<h3>Trace des validations</h3><ul class="ecarts">${r.journal.map(x => `<li>${jourHeure(x.le)}, ${esc(nomQui(x.par))} : ${esc(x.quoi)}</li>`).join('')}</ul>`;
   return h + '</div>';
 }
@@ -285,8 +286,7 @@ function referenceActions() {
       if (lu.profils) m.delpro.profils = lu.profils;
       if (lu.rapport) { const p = preparationsDe(lu.rapport); m.delpro.preparations = p.liste; m.delpro.jours = p.jours; }
     });
-    if (lu.rapport || lu.balance) depDonnees = { ...(depDonnees.id === serial ? depDonnees : {}), id: serial, ...(lu.rapport && { rapport: lu.rapport }), ...(lu.balance && { balance: lu.balance }) };
     render();
-    if (ko.length) alert('Format non reconnu, rien n\'a été importé de : ' + ko.join(', ') + '.');
+    if (ko.length) alert('Rien n\'a été importé de : ' + ko.join(', ') + '. L\'outil lit seulement les exports Profils aliment et Rapport groupe.');
   };
 }

@@ -6,7 +6,6 @@ const texteCartes = l => l.length ? (l.length > 1 ? 'cartes ' : 'carte ') + l.jo
 const texteLots = l => (l.length > 1 ? 'lots ' : 'lot ') + l.map(x => `${x.lot} (${x.pct} %)`).join(', ');
 const texteLot = l => `circuit ${l.circuit}, plots ${l.debut} à ${l.fin}`;
 const A_CONFIRMER = DENSITE_SEQ.confirmee ? '' : ' (à confirmer)';
-const SENS_CODE = ' (sens à confirmer)';
 
 // Renvoie { liste:[{ cle:'seq:5', nom:'Séquence 5', quoi:['carte 9 → carte 7'] }], notes:[ce qui n'a pas pu être comparé] }
 // s = sauvegarde récente, c = sauvegarde d'avant (ou la référence)
@@ -18,7 +17,6 @@ function ecarts(s, c) {
 
   const ds = s.distribution, dc = c.distribution;
   if (ds && dc) {
-    let sansCode = false;
     for (const [n, q, o] of paires(ds.sequences, dc.sequences)) {
       const quoi = [];
       if (!q) quoi.push(`vidée (avant : ${texteCartes(o.cartes)})`);
@@ -26,12 +24,9 @@ function ecarts(s, c) {
       else {
         if (q.cartes.join() !== o.cartes.join()) quoi.push(`${texteCartes(o.cartes)} → ${texteCartes(q.cartes)}`);
         if (q.densA !== o.densA || q.densB !== o.densB) quoi.push(`densité ${densiteSequence(o).valeur} → ${densiteSequence(q).valeur}${A_CONFIRMER}`);
-        if (q.code === undefined || o.code === undefined) sansCode = true;
-        else if (q.code !== o.code) quoi.push(`code ${o.code} → ${q.code}${SENS_CODE}`);
       }
       add('seq:' + n, 'Séquence ' + n, quoi);
     }
-    if (sansCode) notes.push('Code des séquences non comparé : une des sauvegardes a été lue avec une ancienne version de l\'outil. Ajoute de nouveau son fichier .ims pour l\'avoir.');
     for (const [n, q, o] of paires(ds.cartes, dc.cartes)) add('carte:' + n, 'Carte ' + n, ecartsCarte(q, o));
   } else notes.push('Séquences et cartes non comparées : illisibles dans une des sauvegardes.');
 
@@ -107,11 +102,15 @@ function ecartsHtml(e) {
 function historiqueHtml() {
   const jour = s => s.date ? s.date.toLocaleDateString('fr-FR') : s.name;
   if (saves.length < 2) return '<p>Une seule sauvegarde pour ce wagon. Ajoute les autres avec « Ajouter des sauvegardes » pour voir ce qui a changé.</p>';
-  let h = '<div class="histo"><p class="petit-gris">Le wagon fait sa sauvegarde la nuit : un changement affiché à une date a été fait entre cette sauvegarde et la précédente.</p>';
+  let h = '<div class="histo">';
   for (let i = 0; i < saves.length - 1; i++) {
+    if (!memesBadges(saves[i], saves[i + 1])) {
+      h += `<section><h3>Sauvegarde du ${esc(fmtDate(saves[i].date))}</h3><p>Pas comparée à celle du ${esc(jour(saves[i + 1]))} : pas les mêmes badges.</p></section>`;
+      continue;
+    }
     const e = ecarts(saves[i], saves[i + 1]);
     h += `<section><h3>Sauvegarde du ${esc(fmtDate(saves[i].date))}<small>comparée à celle du ${esc(jour(saves[i + 1]))}</small></h3>`
-      + (e.liste.length ? '' : '<p>Aucun changement.</p>') + ecartsHtml(e) + '</section>';
+      + (e.liste.length ? '' : '<p>Aucun changement dans les réglages lus par l\'outil.</p>') + ecartsHtml(e) + '</section>';
   }
   return h + `<p class="petit-gris">Plus ancienne sauvegarde enregistrée : ${esc(fmtDate(saves[saves.length - 1].date))}. L'outil garde les ${MAX_SAVES} dernières.</p></div>`;
 }

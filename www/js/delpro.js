@@ -1,9 +1,7 @@
-// Lecture des exports CSV de DelPro (séparateur ;), sur PC, à la mise en route ou en cas de problème.
+// Lecture des exports CSV de DelPro (séparateur ;), sur PC. Rien n'est déduit : l'outil montre ce qui est dans les fichiers.
 // Formats vérifiés sur de vrais exports du 31/12/2026 :
 // - Profils aliment : N° de Profil, Nom du Profil, Actif, Numéro de groupe(s) associé(s)
 // - Rapport groupe : une ligne par préparation (attention, son « N° lot » est le numéro de la préparation, pas un lot du wagon)
-// - Historique de l'état de la balance (SI8000) : date à la minute, état en anglais, poids
-// Les profils et la liste de préparation vont dans la référence. Le dépannage est calculé à la demande et n'est pas enregistré.
 
 function csvLignes(txt) {
   const out = [];
@@ -31,11 +29,9 @@ function lireDelpro(txt) {
   const col = noms => { const i = noms.map(n => t.indexOf(n)); return i.includes(-1) ? null : i; };
   let c = col(['N° de Profil', 'Nom du Profil', 'Actif', 'Numéro de groupe(s) associé(s)']);
   if (c) return { type: 'profils', lignes: corps.map(x => ({ n: csvNombre(x[c[0]]), nom: x[c[1]].trim(), actif: x[c[2]].trim() === 'Cochée', groupes: (x[c[3]] || '').trim() })).filter(x => x.nom) };
-  c = col(['Date', 'N° lot', 'Nom de la recette', 'Heure de début', 'Heure fin', 'Poids objectif', 'Poids réel', 'Poids déchargé']);
+  c = col(['Date', 'N° lot', 'Nom de la recette', 'Heure de début', 'Poids objectif']);
   if (c) return { type: 'rapport', lignes: corps.map(x => ({ jour: x[c[0]].trim(), n: csvNombre(x[c[1]]), recette: x[c[2]].trim(), heure: x[c[3]].trim().slice(0, 5),
-    debut: csvDate(x[c[0]].trim(), x[c[3]].trim()), fin: csvDate(x[c[0]].trim(), x[c[4]].trim()), objectif: csvNombre(x[c[5]]), reel: csvNombre(x[c[6]]), decharge: csvNombre(x[c[7]]) })).filter(x => x.debut) };
-  c = col(['Date et heure', 'État de la balance', 'Poids actuel']);
-  if (c) return { type: 'balance', lignes: corps.map(x => { const [j, h] = x[c[0]].trim().split(' '); return { t: csvDate(j, h), etat: x[c[1]].trim(), poids: csvNombre(x[c[2]]) }; }).filter(x => x.t) };
+    debut: csvDate(x[c[0]].trim(), x[c[3]].trim()), objectif: csvNombre(x[c[4]]) })).filter(x => x.debut) };
   return null;
 }
 
@@ -45,42 +41,4 @@ function preparationsDe(rapport) {
   const l = [...rapport].sort((a, b) => a.debut - b.debut), jours = [...new Set(l.map(x => x.jour))].slice(-2), out = new Map();
   for (const x of l) if (jours.includes(x.jour)) out.set(x.n + '|' + x.recette, { n: x.n, recette: x.recette, poids: x.objectif, jour: x.jour, heure: x.heure });
   return { jours, liste: [...out.values()].sort((a, b) => a.n - b.n) };
-}
-
-// ---- Dépannage ----
-// Seuils de l'outil (pas des valeurs constructeur)
-const DEP = { chargement: 20, decharge: 10, dechargeKg: 20, vidage: 5, reste: 50, vide: -10 };
-function depannage(rapport, balance) {
-  const r = [...(rapport || [])].sort((a, b) => a.debut - b.debut), b = [...(balance || [])];
-  const h = t => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), kg = x => String(x).replace('.', ',') + ' kg';
-  const problemes = [];
-  r.forEach((x, i) => {
-    const quoi = [];
-    if (!x.reel) quoi.push('rien de chargé');
-    else {
-      if (x.objectif && Math.abs(x.reel - x.objectif) / x.objectif * 100 >= DEP.chargement)
-        quoi.push(`${kg(x.reel)} chargés pour ${kg(x.objectif)} prévus`);
-      if (x.decharge !== null && Math.abs(x.decharge - x.reel) >= Math.max(DEP.dechargeKg, x.reel * DEP.decharge / 100))
-        quoi.push(`${kg(x.reel)} chargés mais ${kg(x.decharge)} déchargés`);
-      const suivant = r[i + 1] ? r[i + 1].debut : Infinity;
-      const v = b.filter(y => y.t >= x.debut && y.t < suivant && /(^|, )Unloading(,|$)/.test(y.etat));
-      if (v.length) {
-        const min = Math.round((v[v.length - 1].t - v[0].t) / 60000), reste = v[v.length - 1].poids;
-        if (min >= DEP.vidage) quoi.push(`état « Unloading » pendant ${min} min (${h(v[0].t)} à ${h(v[v.length - 1].t)})`);
-        if (reste >= DEP.reste) quoi.push(`balance à ${kg(reste)} à la dernière lecture « Unloading » (${h(v[v.length - 1].t)})`);
-      }
-    }
-    if (quoi.length) problemes.push({ t: x.debut, nom: `${x.recette} (préparation ${x.n})`, quoi });
-  });
-  const alarmes = b.filter(x => /Alarm|Block/.test(x.etat) && !/StartAlarm/.test(x.etat));
-  const bas = b.filter(x => x.poids !== null).reduce((m, x) => !m || x.poids < m.poids ? x : m, null);
-  return { nb: r.length, problemes: problemes.reverse(), alarmes: alarmes.reverse(), bas: bas && bas.poids <= DEP.vide ? bas : null };
-}
-function depannageHtml(d) {
-  const q = t => new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  return `<h3>Dépannage d'après les exports DelPro</h3>
-    <p class="petit-gris">Pas enregistré dans l'outil. Repères choisis par l'outil : écart de chargement de ${DEP.chargement} % ou plus, écart entre chargé et déchargé de ${DEP.decharge} % ou plus (et ${DEP.dechargeKg} kg), état « Unloading » de ${DEP.vidage} min ou plus, ${DEP.reste} kg ou plus à la dernière lecture « Unloading ». L'outil ne donne pas la cause.</p>`
-    + (d.nb ? `<p><b>${pluriel(d.problemes.length, 'préparation')} à regarder sur ${d.nb}</b></p><ul class="ecarts">${d.problemes.map(x => `<li><b>${q(x.t)} · ${esc(x.nom)} :</b> ${esc(x.quoi.join(' ; '))}</li>`).join('')}</ul>` : '<p>Ajoute le rapport groupe pour voir les préparations à regarder.</p>')
-    + (d.bas ? `<p><b>Poids le plus bas lu par la balance :</b> ${d.bas.poids} kg le ${q(d.bas.t)}.</p>` : '')
-    + (d.alarmes.length ? `<p><b>Alarmes de la balance</b> (libellés DelPro, sens à confirmer)</p><ul class="ecarts">${d.alarmes.map(x => `<li>${q(x.t)} · ${esc(x.etat)} · ${x.poids === null ? '?' : x.poids} kg</li>`).join('')}</ul>` : '');
 }

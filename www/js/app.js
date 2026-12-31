@@ -95,9 +95,10 @@ const savesDe = id => ((memLoad()[id] || {}).saves || []).map(s => lotsReels({ .
 
 // Un badge est unique : deux sauvegardes qui partagent la moitié de leurs badges viennent du même wagon.
 const badgesDe = s => new Set(Object.values(s.circuits).flat().map(p => p.badge));
+const badgesCommuns = (a, b) => { const y = badgesDe(b); return [...badgesDe(a)].filter(k => y.has(k)).length; };
 function memesBadges(a, b) {
-  const x = badgesDe(a), y = badgesDe(b), petit = Math.min(x.size, y.size);
-  return petit > 0 && [...x].filter(k => y.has(k)).length >= petit / 2;
+  const petit = Math.min(badgesDe(a).size, badgesDe(b).size);
+  return petit > 0 && badgesCommuns(a, b) >= petit / 2;
 }
 function trierParWagon(list) {
   const g = [];
@@ -172,7 +173,7 @@ function openWagon() {
   document.getElementById('selMain').innerHTML = opts;
   const r = refSave(), refOk = r && !(r.date && saves[0].date && +r.date >= +saves[0].date);
   document.getElementById('selCmp').innerHTML = '<option value="">(aucune)</option>'
-    + (refOk ? `<option value="ref">Ma visite précédente : ${fmtDate(r.date)}</option>` : '') + opts;
+    + (refOk ? `<option value="ref">Avant le dernier ajout : ${fmtDate(r.date)}</option>` : '') + opts;
   document.getElementById('selCmp').value = refOk ? 'ref' : '';
   document.getElementById('drop').classList.add('hidden');
   document.getElementById('view').classList.remove('hidden');
@@ -209,27 +210,81 @@ function remember(id, list) {
   if (avant && avant.date && nv[0] && nv[0].date > avant.date) ref = avant;
   m[id] = { ...w, meta: w.meta || {}, at: Date.now(), saves: nv };
   if (ref) m[id].ref = ref;
+  // une sauvegarde retirée puis ajoutée de nouveau à la main revient (valeur négative = ajoutée)
+  for (const s of list) if (((w.otees || {})[+s.date] || 0) > 0) m[id].otees = { ...m[id].otees, [+s.date]: -Date.now() };
   memSave(m);
 }
 function refSave() {
   const w = memLoad()[serial], r = w && w.ref;
-  return r ? { ...r, date: r.date ? new Date(r.date) : null } : null;
+  return r && saves[0] && memesBadges(saves[0], r) ? { ...r, date: r.date ? new Date(r.date) : null } : null;
 }
 // sauvegarde choisie dans "Comparer avec" (une des 8 du wagon, ou celle de la visite précédente)
 function cmpSave() {
   const ci = document.getElementById('selCmp').value;
   return ci === '' ? null : ci === 'ref' ? refSave() : saves[+ci];
 }
-// Bandeau à l'ouverture : ce qui a changé depuis la visite précédente
+// Bandeaux : écart avec la référence, puis différences avec la sauvegarde choisie dans « Comparer avec »
 function renderDepuis() {
-  const r = refSave(), box = document.getElementById('depuis');
-  if (bandeauReference(box)) return;   // une référence existe : c'est elle qu'on compare
-  const s0 = saves[0];
-  if (!r || !s0 || (r.date && s0.date && +r.date >= +s0.date)) { box.classList.add('hidden'); return; }
-  const n = nbEcarts(ecarts(s0, r)), d = r.date ? r.date.toLocaleDateString('fr-FR') : '?';
+  const dep = document.getElementById('depuis');
+  if (!bandeauReference(dep)) dep.classList.add('hidden');
+  renderMelange();
+  renderCmp();
+}
+function renderCmp() {
+  const s = saves[+document.getElementById('selMain').value] || saves[0], c = cmpSave(), box = document.getElementById('cmpBan');
+  if (!s || !c) { box.classList.add('hidden'); return; }
+  const j = x => x.date ? x.date.toLocaleDateString('fr-FR') : x.name, quoi = `entre la sauvegarde affichée (${j(s)}) et celle du ${j(c)}`;
+  if (!memesBadges(s, c)) {
+    box.className = 'depuis chg';
+    box.innerHTML = `<b>Comparaison sans valeur</b> : ${badgesCommuns(s, c) ? pluriel(badgesCommuns(s, c), 'badge') + ' seulement en commun' : 'aucun badge en commun'} ${esc(quoi)}.`;
+    return;
+  }
+  const e = ecarts(s, c), n = nbEcarts(e);
   box.className = 'depuis ' + (n ? 'chg' : 'idem');
-  box.innerHTML = n ? `<b>${n} réglage${n > 1 ? 's' : ''} modifié${n > 1 ? 's' : ''} depuis ta visite (sauvegarde du ${d})</b> · en rouge dans les tableaux, ancienne valeur barrée`
-                    : `Aucun réglage modifié depuis ta visite (sauvegarde du ${d})`;
+  box.innerHTML = (n ? `<b>${pluriel(n, 'différence')}</b> ${esc(quoi)} · en rouge dans les tableaux, ancienne valeur barrée` : `Aucune différence ${esc(quoi)}`)
+    + e.notes.map(x => `<br><small>${esc(x)}</small>`).join('');
+}
+// Un wagon qui contient des sauvegardes de deux wagons (badges différents) : on le dit, et on propose de les séparer (PC)
+function renderMelange() {
+  const g = trierParWagon(saves), box = document.getElementById('melange');
+  box.classList.toggle('hidden', g.length < 2);
+  if (g.length < 2) return;
+  box.innerHTML = `<b>Ces sauvegardes n'ont pas les mêmes badges : elles viennent sans doute de ${g.length} wagons</b><ul>${g.map(l => `<li>${esc(texteGroupe(l))}</li>`).join('')}</ul>`
+    + (peutEditer ? '<div class="bbts"><button id="bSeparer">Séparer</button></div>' : 'À séparer sur PC.');
+  if (peutEditer) document.getElementById('bSeparer').onclick = () => fenetreSeparer(g);
+}
+const texteGroupe = l => `sauvegarde${l.length > 1 ? 's' : ''} du ${l.map(s => s.date ? s.date.toLocaleDateString('fr-FR') : s.name).join(', ')} : ${Object.entries(l[0].circuits).map(([n, p]) => `circuit ${n} (${pluriel(p.length, 'plot')})`).join(', ')}`;
+function fenetreSeparer(g) {
+  const m = memLoad(), autres = Object.keys(m).filter(id => id !== serial), nom = id => (m[id].meta || {}).ferme ? m[id].meta.ferme + ' (' + id + ')' : id;
+  const fermer = fenetre(`<h2>Séparer les sauvegardes</h2><p>Choisis où va chaque groupe. Les noms, la carte et la photo restent dans ${esc(nom(serial))}.</p>
+    ${g.map((l, i) => `<div class="sepg"><p>${esc(texteGroupe(l))}</p><select data-g="${i}"><option value="">Choisir…</option><option value="=">Reste dans ${esc(nom(serial))}</option>${autres.map(id => `<option value="@${esc(id)}">Va dans ${esc(nom(id))}</option>`).join('')}<option value="+">Va dans un nouveau wagon</option></select>
+      <input data-n="${i}" class="cname hidden" placeholder="Numéro ou nom du wagon"></div>`).join('')}
+    <p id="sErr" class="err"></p><div class="qrb"><button id="qrClose" class="gris">Annuler</button><button id="sOk">Séparer</button></div>`);
+  const box = document.getElementById('qrBox');
+  box.querySelectorAll('[data-g]').forEach(x => x.onchange = () => box.querySelector(`[data-n="${x.dataset.g}"]`).classList.toggle('hidden', x.value !== '+'));
+  document.getElementById('sOk').onclick = () => {
+    const err = t => { document.getElementById('sErr').textContent = t; };
+    const vers = g.map((_, i) => { const v = box.querySelector(`[data-g="${i}"]`).value; return v === '+' ? box.querySelector(`[data-n="${i}"]`).value.trim().replace(/\//g, '-') : v === '=' ? serial : v.slice(1); });
+    if (vers.some(v => !v)) return err('Choisis une destination pour chaque groupe.');
+    if (vers.filter(v => v === serial).length !== 1) return err('Un groupe, et un seul, doit rester dans ce wagon.');
+    if (new Set(vers).size < vers.length) return err('Deux groupes ne peuvent pas aller dans le même wagon.');
+    const refus = vers.findIndex((v, i) => v !== serial && m[v] && (m[v].saves || []).length && !memesBadges(m[v].saves[0], g[i][0]));
+    if (refus >= 0) return err(`${nom(vers[refus])} n'a pas les mêmes badges que le groupe ${refus + 1}.`);
+    g.forEach((l, i) => { if (vers[i] !== serial) { remember(vers[i], l); oterSaves(serial, l); } });
+    fermer();
+    saves = savesDe(serial);
+    openWagon();
+    alert('Sauvegardes séparées : ' + vers.join(', ') + '.');
+  };
+}
+// Retire des sauvegardes d'un wagon. La trace (otees) empêche la synchro de les faire revenir d'un autre appareil.
+function oterSaves(id, l) {
+  const m = memLoad(), w = m[id], d = new Set(l.map(s => +s.date)), le = Date.now();
+  w.otees = { ...(w.otees || {}) };
+  for (const x of d) w.otees[x] = le;
+  w.saves = w.saves.filter(s => !d.has(+s.date));
+  if (w.ref && d.has(+w.ref.date)) delete w.ref;
+  memSave(m);
 }
 // Ferme, concession et noms des circuits, rangés avec le wagon mémorisé
 function meta() { const m = memLoad(); return (m[serial] && m[serial].meta) || {}; }
@@ -617,8 +672,7 @@ document.getElementById('inAdd').onchange = async e => {
   alert(n > 0 ? n + ' sauvegarde' + (n > 1 ? 's' : '') + ' ajoutée' + (n > 1 ? 's' : '') + ' (' + saves.length + ' en tout). Choisis-les dans « Sauvegarde affichée » ou « Comparer avec ».'
               : 'Ces sauvegardes étaient déjà dans le wagon.');
 };
-document.getElementById('selMain').onchange = render;
-document.getElementById('selCmp').onchange = render;
+document.getElementById('selMain').onchange = document.getElementById('selCmp').onchange = () => { renderCmp(); render(); };
 document.getElementById('btnXlsx').onclick = exportXlsx;
 const stockagePret = stockageInit();
 // l'accueil a besoin des autres scripts (écart avec la référence) : on attend que la page soit chargée

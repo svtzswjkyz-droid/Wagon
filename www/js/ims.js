@@ -111,7 +111,7 @@ const densiteSequence = q => DENSITE_SEQ.surDeuxOctets ? { valeur: q.densA + 256
 // 303       : 15 cartes × 20 valeurs (10 numéros de lot, puis 10 pourcentages dans le même ordre)
 // 304 à 318 : poids cible des cartes 1 à 15, en kg
 // 319       : séquences, 19 valeurs chacune : [0, 0, 0, 0, heure bas, heure haut, code 60/61, densité A, densité B, carte 1 à 10]
-//             (heure = reste du mode Horaire, pas gardée ; code gardé tel quel, sens à confirmer)
+//             (heure = reste du mode Horaire, pas gardée ; code gardé avec la sauvegarde mais affiché nulle part tant que son sens n'est pas connu)
 // La ligne 320 (départs manuels, lancés depuis la SI8000) n'est pas lue : sans intérêt ici.
 // Renvoie null si les lignes manquent ou n'ont pas la forme attendue, pour ne jamais montrer de valeurs fausses.
 function lireDistribution(lines, alertes) {

@@ -65,20 +65,17 @@ function distributionHtml(s, c) {
   if (c && !av) h += '<p class="petit-gris">La distribution n\'est pas lisible dans la sauvegarde choisie pour comparer : aucune différence affichée ici.</p>';
   h += '<h3>Séquences utilisées</h3>';
   const dens = q => texteDensite(densiteSequence(q)).replace(' (', '<br class="tel"> (');
-  const code = q => q.code === undefined ? '?' : String(q.code);
   const lignes = d.sequences.map(q => {
     const brut = s.distribution.sequences.find(x => x.n === q.n), o = av ? av.sequences.find(x => x.n === q.n) || null : undefined;
     const old = f => o ? f(o) : o, gr = groupesDesCartes(s, q.cartes);
     return { n: q.n, rem: joindre([q.remCarte, q.remDens]),
       h: `<td${o === null ? ' class="chg"' : ''}><b>${q.n}</b></td>${td(q.cartes.join(', '), q.remCarte, old(x => x.cartes.join(', ')))}${td(dens(brut), q.remDens, old(dens))}`
-        + (av ? td(code(brut), '', o && (o.code === undefined || brut.code === undefined) ? undefined : old(code)) : '')
         + `<td class="lc">${nomHtml(seqDe(q.n))}${gr ? `<div class="petit-gris">${esc(gr)}</div>` : ''}</td>` };
   });
   for (const o of av ? av.sequences.filter(x => !s.distribution.sequences.some(q => q.n === x.n)) : [])
-    lignes.push({ n: o.n, h: `<td class="chg"><b>${o.n}</b></td><td class="chg"><span class="old">${o.cartes.join(', ')}</span>vidée</td><td class="chg"><span class="old">${sansConf(dens(o))}</span></td><td class="chg"><span class="old">${code(o)}</span></td><td class="lc">${nomHtml(seqDe(o.n))}</td>` });
+    lignes.push({ n: o.n, h: `<td class="chg"><b>${o.n}</b></td><td class="chg"><span class="old">${o.cartes.join(', ')}</span>vidée</td><td class="chg"><span class="old">${sansConf(dens(o))}</span></td><td class="lc">${nomHtml(seqDe(o.n))}</td>` });
   lignes.sort((a, b) => a.n - b.n);
-  h += lignes.length ? table(['Séquence', 'Carte', 'Densité', ...(av ? ['Code'] : []), 'Recette / groupe'], lignes) : '<p>Aucune séquence programmée.</p>';
-  if (av) h += '<p class="petit-gris">Code : valeur brute du fichier, sens à confirmer.</p>';
+  h += lignes.length ? table(['Séquence', 'Carte', 'Densité', 'Recette / groupe'], lignes) : '<p>Aucune séquence programmée.</p>';
   h += '<h3>Cartes de voyage</h3>';
   const boites = d.cartes.map(k => {
     const o = av ? av.cartes.find(x => x.n === k.n) || null : undefined, appels = appelsHtml(k);

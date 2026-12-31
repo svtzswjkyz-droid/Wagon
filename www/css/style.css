@@ -444,3 +444,8 @@ body.verrou { overflow:hidden; }
 .corr { width:auto; } .corr input { width:80px; font-size:14px; padding:5px; border:1px solid #c5cce0; border-radius:4px; }
 .err { color:var(--rouge); font-weight:bold; min-height:1.2em; }
 @media (max-width:700px) { .qrin { padding:16px 12px; } .refv table.lots { width:100%; } .refv table.lots td, .refv table.lots th { padding:6px 5px; white-space:normal; } .vue { display:grid; grid-template-columns:repeat(3, 1fr); } .cwform { min-width:0; } }
+.sepg { border-top:1px solid #dde2ee; padding:6px 0 12px; }
+.sepg select { font-size:15px; padding:8px; max-width:100%; }
+.alertes .bbts button { background:var(--rouge); }
+.imp { display:flex; gap:14px; flex-wrap:wrap; align-items:center; background:var(--clair); border-radius:8px; padding:12px 14px; font-size:14px; }
+.imp .btn { background:var(--bleu); color:#fff; font-size:15px; padding:12px 16px; }

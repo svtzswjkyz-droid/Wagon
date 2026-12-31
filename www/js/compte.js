@@ -94,7 +94,7 @@ function resumeChangements(ancien, neuf) {
   }
   if ((a.delpro || {}).le !== (b.delpro || {}).le) out.push('données DelPro importées');
   const ja = ((ancien.reference || {}).journal || [])[0], jb = ((neuf.reference || {}).journal || [])[0];
-  if (jb && (!ja || ja.le !== jb.le)) out.push('référence : ' + jb.quoi);
+  if (jb && (!ja || ja.le !== jb.le)) out.push('réglage validé : ' + jb.quoi);
   const ca = a.carte || {}, cb = b.carte || {};
   for (const n of new Set([...Object.keys(ca), ...Object.keys(cb)])) if (JSON.stringify(ca[n] || {}) !== JSON.stringify(cb[n] || {})) out.push(`tracé du circuit ${n}`);
   if (!!a.sansCarte !== !!b.sansCarte) out.push(b.sansCarte ? 'carte désactivée' : 'carte activée');
@@ -225,12 +225,16 @@ function ecouter() {
       try { dist = deFiche(d); } catch (e) { return; }
       if (!loc) { m[id] = { ...dist, maj: d.at }; change = true; return; }
       const distGagne = (loc.maj || 0) < d.at, [g, autre] = distGagne ? [dist, loc] : [loc, dist];
-      const reunies = fusionSaves(g.saves || [], autre.saves || []);
+      // sauvegardes retirées (ou remises) : la décision la plus récente compte
+      const ot = { ...(g.otees || {}) };
+      for (const [k, v] of Object.entries(autre.otees || {})) if (Math.abs(v) > Math.abs(ot[k] || 0)) ot[k] = v;
+      const reunies = fusionSaves(g.saves || [], autre.saves || []).filter(s => !(ot[s.date] > 0));
       // la référence la plus récente est gardée : une ancienne version de l'appli l'enlève du wagon sans le savoir
       const ref = autre.reference && (!g.reference || autre.reference.le > g.reference.le) ? autre.reference : g.reference;
-      const plus = ref !== g.reference || JSON.stringify(reunies) !== JSON.stringify(g.saves || []);
+      const otPlus = JSON.stringify(ot) !== JSON.stringify(g.otees || {});
+      const plus = ref !== g.reference || otPlus || JSON.stringify(reunies) !== JSON.stringify(g.saves || []);
       if (plus) aRenvoyer = true;
-      if (distGagne || plus) { m[id] = { ...g, saves: reunies, maj: distGagne ? d.at : loc.maj, ...(ref && { reference: ref }) }; change = true; }
+      if (distGagne || plus) { m[id] = { ...g, saves: reunies, maj: distGagne ? d.at : loc.maj, ...(ref && { reference: ref }), ...(Object.keys(ot).length && { otees: ot }) }; change = true; }
     });
     if (change) {
       _memSaveLocal(m);
