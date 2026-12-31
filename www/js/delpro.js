@@ -39,19 +39,12 @@ function lireDelpro(txt) {
   return null;
 }
 
-// Liste de préparation relevée dans les rapports : préparations des deux derniers jours du fichier,
-// avec l'heure de début la plus fréquente sur les 4 derniers jours et le dernier poids objectif.
+// Préparations des deux derniers jours du fichier : pour chacune, sa dernière ligne du rapport, sans rien déduire
+// (le rapport donne l'heure de début réelle, pas l'heure programmée).
 function preparationsDe(rapport) {
-  const l = [...rapport].sort((a, b) => a.debut - b.debut), jours = [...new Set(l.map(x => x.jour))], gardes = jours.slice(-2), recents = jours.slice(-4), out = new Map();
-  for (const x of l) if (gardes.includes(x.jour)) {
-    const meme = l.filter(y => recents.includes(y.jour) && y.n === x.n && y.recette === x.recette), nb = {};
-    for (const y of meme) nb[y.heure] = (nb[y.heure] || 0) + 1;
-    const max = Math.max(...Object.values(nb));
-    // à égalité, une heure ronde d'abord (un départ relancé à la main tombe rarement dessus), puis la plus tôt
-    const rond = h => +h.slice(3) % 15 ? 1 : 0;
-    out.set(x.n + '|' + x.recette, { n: x.n, recette: x.recette, poids: x.objectif, heure: Object.keys(nb).filter(h => nb[h] === max).sort((p, q) => rond(p) - rond(q) || p.localeCompare(q))[0] });
-  }
-  return { jours: gardes, liste: [...out.values()].sort((a, b) => a.heure.localeCompare(b.heure) || a.n - b.n) };
+  const l = [...rapport].sort((a, b) => a.debut - b.debut), jours = [...new Set(l.map(x => x.jour))].slice(-2), out = new Map();
+  for (const x of l) if (jours.includes(x.jour)) out.set(x.n + '|' + x.recette, { n: x.n, recette: x.recette, poids: x.objectif, jour: x.jour, heure: x.heure });
+  return { jours, liste: [...out.values()].sort((a, b) => a.n - b.n) };
 }
 
 // ---- Dépannage ----
@@ -73,8 +66,8 @@ function depannage(rapport, balance) {
       const v = b.filter(y => y.t >= x.debut && y.t < suivant && /(^|, )Unloading(,|$)/.test(y.etat));
       if (v.length) {
         const min = Math.round((v[v.length - 1].t - v[0].t) / 60000), reste = v[v.length - 1].poids;
-        if (min >= DEP.vidage) quoi.push(`vidage étalé sur ${min} min (${h(v[0].t)} à ${h(v[v.length - 1].t)})`);
-        if (reste >= DEP.reste) quoi.push(`${kg(reste)} encore dans la mélangeuse à la dernière lecture du vidage (${h(v[v.length - 1].t)})`);
+        if (min >= DEP.vidage) quoi.push(`état « Unloading » pendant ${min} min (${h(v[0].t)} à ${h(v[v.length - 1].t)})`);
+        if (reste >= DEP.reste) quoi.push(`balance à ${kg(reste)} à la dernière lecture « Unloading » (${h(v[v.length - 1].t)})`);
       }
     }
     if (quoi.length) problemes.push({ t: x.debut, nom: `${x.recette} (préparation ${x.n})`, quoi });
@@ -86,8 +79,8 @@ function depannage(rapport, balance) {
 function depannageHtml(d) {
   const q = t => new Date(t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   return `<h3>Dépannage d'après les exports DelPro</h3>
-    <p class="petit-gris">Pas enregistré dans l'outil. Repères choisis par l'outil : écart de chargement de ${DEP.chargement} % ou plus, écart entre chargé et déchargé de ${DEP.decharge} % ou plus (et ${DEP.dechargeKg} kg), vidage de ${DEP.vidage} min ou plus, ${DEP.reste} kg ou plus de reste.</p>`
+    <p class="petit-gris">Pas enregistré dans l'outil. Repères choisis par l'outil : écart de chargement de ${DEP.chargement} % ou plus, écart entre chargé et déchargé de ${DEP.decharge} % ou plus (et ${DEP.dechargeKg} kg), état « Unloading » de ${DEP.vidage} min ou plus, ${DEP.reste} kg ou plus à la dernière lecture « Unloading ». L'outil ne donne pas la cause.</p>`
     + (d.nb ? `<p><b>${pluriel(d.problemes.length, 'préparation')} à regarder sur ${d.nb}</b></p><ul class="ecarts">${d.problemes.map(x => `<li><b>${q(x.t)} · ${esc(x.nom)} :</b> ${esc(x.quoi.join(' ; '))}</li>`).join('')}</ul>` : '<p>Ajoute le rapport groupe pour voir les préparations à regarder.</p>')
-    + (d.bas ? `<p><b>Poids à vide :</b> la balance est descendue à ${d.bas.poids} kg le ${q(d.bas.t)}. Tare à contrôler.</p>` : '')
+    + (d.bas ? `<p><b>Poids le plus bas lu par la balance :</b> ${d.bas.poids} kg le ${q(d.bas.t)}.</p>` : '')
     + (d.alarmes.length ? `<p><b>Alarmes de la balance</b> (libellés DelPro, sens à confirmer)</p><ul class="ecarts">${d.alarmes.map(x => `<li>${q(x.t)} · ${esc(x.etat)} · ${x.poids === null ? '?' : x.poids} kg</li>`).join('')}</ul>` : '');
 }

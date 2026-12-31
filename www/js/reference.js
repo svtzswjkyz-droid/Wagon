@@ -97,9 +97,9 @@ function aRemettre(s, r) {
   const val = (nom, mettre, actuel, note) => ({ nom, mettre: String(mettre), actuel: String(actuel), note: note || '' });
   bloc('Réglage des lots', 'lot', n => {
     const o = r.lots.find(x => x.n === n), q = s.lots.find(x => x.n === n), l = [];
-    if (!o) return [val('Lot utilisé', 'Non', 'Oui')];
-    if (!q) l.push(val('Lot utilisé', 'Oui', 'Non'));
-    for (const [k, nom] of [['circuit', 'Circuit'], ['debut', 'Plot de début'], ['fin', 'Plot de fin']]) if (!q || q[k] !== o[k]) l.push(val(nom, o[k], q ? q[k] : 'vide'));
+    if (!o) return [val('Lot utilisé', 'Non', texteLot(q))];
+    if (!q) l.push(val('Lot utilisé', 'Oui', 'lot absent de la sauvegarde'));
+    for (const [k, nom] of [['circuit', 'Circuit'], ['debut', 'Plot de début'], ['fin', 'Plot de fin']]) if (!q || q[k] !== o[k]) l.push(val(nom, o[k], q ? q[k] : 'absent'));
     if (!q) l.push(val('Côté de déchargement et longueur morte', 'à voir sur place', '?', 'pas lus par l\'outil'));
     return l;
   });
@@ -224,8 +224,8 @@ function referenceHtml() {
   }
   h += '<h3>Données DelPro</h3>' + (ed ? `<label class="btn small">Importer des exports DelPro (.csv)<input id="dpIn" type="file" accept=".csv" multiple class="hidden"></label>
     <p class="petit-gris">Profils aliment et rapport groupe pour remplir la référence ; rapport groupe et historique de l'état de la balance pour le dépannage.</p>` : '');
-  if (dp.preparations) h += `<p><b>Liste de préparation</b>, relevée dans les rapports du ${esc(dp.jours.join(' et du '))} (heure de début la plus fréquente, à confirmer dans DelPro ; dernier poids objectif). Le N° est celui de la préparation, pas un lot du wagon.</p>
-    <table class="lots"><tr><th>N°</th><th>Heure</th><th>Recette</th><th>Poids (kg)</th><th>Séquence</th></tr>${dp.preparations.map(x => `<tr><td>${x.n}</td><td>${esc(x.heure)}</td><td class="lc">${esc(x.recette)}</td><td>${x.poids === null ? '?' : x.poids}</td><td>${tri(seqs).filter(n => recetteDe(n) === x.recette).join(', ')}</td></tr>`).join('')}</table>`;
+  if (dp.preparations) h += `<p><b>Préparations</b> lues dans le rapport groupe (${esc(dp.jours.join(' et '))}) : pour chacune, sa dernière ligne. L'heure est le début réel, pas l'heure programmée. Le N° est le « N° lot » du rapport, pas un lot du wagon.</p>
+    <table class="lots"><tr><th>N°</th><th>Début réel</th><th>Recette</th><th>Poids objectif (kg)</th><th>Séquence</th></tr>${dp.preparations.map(x => `<tr><td>${x.n}</td><td>${esc(x.jour)} ${esc(x.heure)}</td><td class="lc">${esc(x.recette)}</td><td>${x.poids === null ? '?' : x.poids}</td><td>${tri(seqs).filter(n => recetteDe(n) === x.recette).map(n => n + (seqDe(n).ok ? '' : ' (supposé)')).join(', ')}</td></tr>`).join('')}</table>`;
   if (dp.profils) h += `<p><b>Profils aliment</b></p><table class="lots"><tr><th>N°</th><th>Profil</th><th>Groupe DelPro</th></tr>${dp.profils.map(x => `<tr><td>${x.n === null ? '' : x.n}</td><td class="lc">${esc(x.nom)}${x.actif ? '' : ' (inactif)'}</td><td>${esc(x.groupes)}</td></tr>`).join('')}</table>`;
   if (dp.le) h += `<p class="petit-gris">Importé le ${jourHeure(dp.le)} par ${esc(nomQui(dp.par))}.</p>`;
   if (depDonnees.id === serial) h += depannageHtml(depannage(depDonnees.rapport, depDonnees.balance));
