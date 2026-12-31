@@ -874,7 +874,7 @@ if (natif && Capacitor.Plugins.App) Capacitor.Plugins.App.addListener('backButto
   else Capacitor.Plugins.App.exitApp();
 });
 document.getElementById('btnHome').onclick = () => {
-  if (brouillon) { if (confirm('Enregistrer les modifications de l\'onglet « Réglage » ?') && !enregistrerNoms()) return; brouillon = null; }
+  if (brouillon) { if (!confirm('Des modifications de l\'onglet « Réglage » ne sont pas validées. Les abandonner ?')) return; brouillon = null; }
   document.body.classList.add('accueil');
   document.getElementById('view').classList.add('hidden');
   document.getElementById('drop').classList.remove('hidden');

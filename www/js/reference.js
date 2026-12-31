@@ -165,10 +165,16 @@ function fenetreCorriger() {
     <h3>Séquences</h3><table class="corr"><tr><th>N°</th><th>Cartes, dans l'ordre</th><th>Densité${A_CONFIRMER}</th></tr>${[...d.sequences, vide].map(seq).join('')}</table>
     <h3>Cartes de voyage</h3><table class="corr"><tr><th>N°</th><th>Poids cible (kg)</th><th>Lots, dans l'ordre (lot=%)</th></tr>${[...d.cartes, vide].map(carte).join('')}</table>
     <h3>Lots</h3><table class="corr"><tr><th>N°</th><th>Circuit</th><th>Du plot</th><th>Au plot</th></tr>${[...v.lots, vide].map(lot).join('')}</table>
-    <p id="cErr" class="err"></p>
-    <div class="qrb"><button id="qrClose" class="gris">Annuler</button><button id="cOk">Enregistrer</button></div>`);
-  document.getElementById('cOk').onclick = () => {
+    <p id="cErr" class="err"></p><div id="cRecap"></div>
+    <div class="qrb"><button id="qrClose" class="gris">Annuler</button><button id="cOk">Vérifier</button></div>`);
+  // premier clic : contrôle et récapitulatif ; second clic : enregistrement. Toute nouvelle frappe oblige à revérifier.
+  let pret = null;
+  const recap = document.getElementById('cRecap'), bouton = document.getElementById('cOk');
+  document.querySelectorAll('#qrBox input').forEach(i => i.oninput = () => { pret = null; recap.innerHTML = ''; bouton.textContent = 'Vérifier'; });
+  bouton.onclick = () => {
+    if (pret) { pret(); return; }
     const err = t => { document.getElementById('cErr').textContent = t; };
+    err('');
     try {
       const lire = t => [...document.querySelectorAll(`#qrBox tr[data-t="${t}"]`)].map(tr => Object.fromEntries([...tr.querySelectorAll('input')].map(i => [i.dataset.k, i.value.trim()]))).filter(x => x.n !== '');
       const ent = (x, nom, max) => { if (!/^\d+$/.test(x) || +x > max) throw `${nom} : nombre entier attendu, de 0 à ${max}.`; return +x; };
@@ -200,44 +206,75 @@ function fenetreCorriger() {
       }), 'Séquences');
       const neuf = { ...v, lots, distribution: { ...d, cartes, sequences } }, e = ecarts(neuf, r.save);
       if (!nbEcarts(e)) { fermer(); return; }
-      setReference(neuf, true, 'correction à la main : ' + e.liste.map(x => `${x.nom} : ${x.quoi.join(' ; ')}`).join('. '));
-      fermer(); apresReference();
+      recap.innerHTML = '<h3>Valider ces modifications ?</h3>' + ecartsHtml(e);
+      bouton.textContent = 'Valider';
+      pret = () => {
+        setReference(neuf, true, 'correction à la main : ' + e.liste.map(x => `${x.nom} : ${x.quoi.join(' ; ')}`).join('. '));
+        fermer(); apresReference();
+      };
+      bouton.scrollIntoView({ block: 'end' });
     } catch (x) { if (typeof x !== 'string') throw x; err(x); }
   };
 }
 
 // ---- Onglet Réglage validé ----
-// Saisie pas encore enregistrée : { id, seq:{ n:{ nom, ok } }, lot:{ n:{ nom, ok, cote, morte } } }. Rien n'est gardé tant qu'on n'a pas cliqué sur « Enregistrer ».
+// Saisie pas encore enregistrée : { id, seq:{ n:{ nom, ok, cartes } }, lot:{ n:{ nom, ok, cote, morte } } }. Rien n'est gardé tant que le récapitulatif n'est pas validé.
 let brouillon = null;
 const brouillonDe = () => brouillon && brouillon.id === serial ? brouillon : null;
 addEventListener('beforeunload', e => { if (brouillon) e.preventDefault(); });
-function enregistrerNoms() {
-  const b = brouillonDe();
-  if (!b) return true;
-  const faux = Object.keys(b.lot).find(n => !/^(\d{1,3}([.,]\d)?)?$/.test(b.lot[n].morte));
-  if (faux) { alert(`Lot ${faux} : longueur morte en mètres, une décimale au plus (exemple : 1,5).`); return false; }
-  setMeta(m => {
-    const ok = { le: Date.now(), par: qui() };
-    for (const [n, x] of Object.entries(b.seq)) {
-      const avant = (m.recettes || {})[n] || '', okAvant = (m.recettesOk || {})[n];
+// Contrôle la saisie et la compare à ce qui est enregistré.
+// Renvoie { erreur } ou { liste:['Lot 4, longueur morte : vide → 3,6 m'], appliquer } ; rien n'est écrit avant appliquer().
+function preparerSaisie(b) {
+  const mt = meta(), r = refReglage(), liste = [], faire = [], par = { le: Date.now(), par: qui() };
+  const dit = (ou, avant, apres) => { if (avant === apres) return false; liste.push(`${ou} : ${avant || 'vide'} → ${apres || 'vide'}`); return true; };
+  const stat = x => !x.nom ? '' : x.ok ? 'confirmé sur place' : 'supposé';
+  const seqs = {};
+  for (const [n, x] of Object.entries(b.seq)) {
+    const o = seqDe(n), nomChange = dit(`Séquence ${n}, recette`, o.nom, x.nom), stChange = dit(`Séquence ${n}, statut`, stat(o), stat(x));
+    if (nomChange || stChange) faire.push(m => {
       m.recettes = m.recettes || {}; m.recettesOk = m.recettesOk || {};
       if (x.nom) m.recettes[n] = x.nom; else delete m.recettes[n];
-      if (x.nom && x.ok) m.recettesOk[n] = avant === x.nom && okAvant ? okAvant : ok; else delete m.recettesOk[n];
-    }
-    for (const [n, x] of Object.entries(b.lot)) {
-      const avant = (m.groupes || {})[n] || {};
-      m.groupes = m.groupes || {};
-      if (x.nom) m.groupes[n] = { nom: x.nom, ...(x.ok && { ok: avant.nom === x.nom && avant.ok ? avant.ok : ok }) }; else delete m.groupes[n];
-      const o = (m.lotsMain || {})[n] || {}, morte = x.morte === '' ? null : +x.morte.replace(',', '.');
-      if ((o.cote || '') !== x.cote || (o.morte === undefined ? null : o.morte) !== morte) {
-        m.lotsMain = m.lotsMain || {};
-        if (x.cote || morte !== null) m.lotsMain[n] = { cote: x.cote, morte, ...ok }; else delete m.lotsMain[n];
-      }
-    }
-  });
-  brouillon = null;
-  return true;
+      if (x.nom && x.ok) m.recettesOk[n] = par; else delete m.recettesOk[n];
+    });
+    const q = r && r.save.distribution && r.save.distribution.sequences.find(y => y.n === +n);
+    if (!q || x.cartes === undefined) continue;
+    const l = x.cartes.split(/[,;\s]+/).filter(Boolean);
+    if (l.join() === q.cartes.join()) continue;
+    if (!l.length) return { erreur: `Séquence ${n} : écris au moins une carte. Pour supprimer la séquence, passe par « Corriger à la main ».` };
+    if (l.length > 10) return { erreur: `Séquence ${n} : 10 cartes au maximum.` };
+    const ko = l.find(c => !/^\d+$/.test(c) || !r.save.distribution.cartes.some(y => y.n === +c));
+    if (ko !== undefined) return { erreur: `Séquence ${n} : la carte ${ko} n'existe pas dans le réglage validé.` };
+    dit(`Séquence ${n}, réglage validé`, texteCartes(q.cartes), texteCartes(l.map(Number)));
+    seqs[n] = l.map(Number);
+  }
+  for (const [n, x] of Object.entries(b.lot)) {
+    if (!/^(\d{1,3}([.,]\d)?)?$/.test(x.morte)) return { erreur: `Lot ${n} : longueur morte en mètres, une décimale au plus (exemple : 1,5).` };
+    const o = groupeDe(n), nomChange = dit(`Lot ${n}, groupe`, o.nom, x.nom), stChange = dit(`Lot ${n}, statut`, stat(o), stat(x));
+    if (nomChange || stChange) faire.push(m => { m.groupes = m.groupes || {}; if (x.nom) m.groupes[n] = { nom: x.nom, ...(x.ok && { ok: par }) }; else delete m.groupes[n]; });
+    const p = lotMain(n), morte = x.morte === '' ? null : +x.morte.replace(',', '.');
+    const c1 = dit(`Lot ${n}, côté de déchargement`, p.cote || '', x.cote), c2 = dit(`Lot ${n}, longueur morte`, texteMorte(p.morte), texteMorte(morte));
+    if (c1 || c2) faire.push(m => { m.lotsMain = m.lotsMain || {}; if (x.cote || morte !== null) m.lotsMain[n] = { cote: x.cote, morte, ...par }; else delete m.lotsMain[n]; });
+  }
+  return { liste, appliquer() {
+    setMeta(m => faire.forEach(fn => fn(m)));
+    if (!Object.keys(seqs).length) return;
+    const v = copieSave(r.save);
+    for (const q of v.distribution.sequences) if (seqs[q.n]) q.cartes = seqs[q.n];
+    setReference(v, true, 'correction à la main : ' + liste.filter(x => x.includes('réglage validé')).join('. '));
+  } };
 }
+// Rien ne s'enregistre sans ce récapitulatif
+function fenetreValiderSaisie() {
+  const p = preparerSaisie(brouillonDe());
+  if (p.erreur) { alert(p.erreur); return; }
+  if (!p.liste.length) { brouillon = null; render(); return; }
+  const fermer = fenetre(`<h2>Valider ces modifications ?</h2><ul class="ecarts">${p.liste.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <p class="petit-gris">Enregistré avec ton nom et la date, pour tous les utilisateurs. Le wagon, lui, n'est pas modifié.</p>
+    <div class="qrb"><button id="qrClose" class="gris">Revenir à la saisie</button><button id="vOk">Valider</button></div>`);
+  document.getElementById('vOk').onclick = () => { p.appliquer(); brouillon = null; fermer(); apresReference(); };
+}
+
+// ---- Affichage ----
 function referenceHtml() {
   const r = refReglage(), mt = meta(), s = saves[+document.getElementById('selMain').value] || saves[0], dp = mt.delpro || {}, ed = peutEditer;
   const src = r ? lotsReels(r.save) : s, seqs = new Set(), lots = new Set();
@@ -266,7 +303,14 @@ function referenceHtml() {
   h += `<h3>Réglage validé</h3><p>${r ? esc(texteReference(r).replace(/^s/, 'S')) + '.' : 'Aucun réglage validé pour ce wagon.'}</p>`;
   h += ed ? `<div class="bbts"><button id="rValider">Valider la sauvegarde du ${esc(jourDe(s.date))}</button>${r ? '<button id="rCorriger">Corriger à la main</button>' : ''}</div>
     <p class="petit-gris">La sauvegarde à valider est celle choisie dans « Sauvegarde affichée ».</p>` : '<p class="petit-gris">Lecture seule : cet onglet se remplit sur PC.</p>';
-  h += `<h3>Séquences et recettes DelPro</h3><table class="lots"><tr><th>Séquence</th><th>Carte</th><th>Recette DelPro</th><th>Statut</th></tr>${tri(seqs).map(n => ligne('seq', n, seqDe(n), ((dist.sequences.find(q => q.n === n) || {}).cartes || []).join(', ') || 'aucune', 'dlRec')).join('')}</table>`;
+  // la carte d'une séquence se modifie ici quand il y a un réglage validé (c'est lui qui change, jamais la sauvegarde du wagon)
+  const caseCartes = n => {
+    const t = ((dist.sequences.find(q => q.n === n) || {}).cartes || []).join(', ');
+    if (!ed || !r || !t) return t || 'aucune';
+    const y = br && br.seq[n];
+    return `<input data-cartes="${n}" class="morte" aria-label="Cartes de la séquence ${n}" value="${esc(y && y.cartes !== undefined ? y.cartes : t)}">`;
+  };
+  h += `<h3>Séquences et recettes DelPro</h3><table class="lots"><tr><th>Séquence</th><th>Carte</th><th>Recette DelPro</th><th>Statut</th></tr>${tri(seqs).map(n => ligne('seq', n, seqDe(n), caseCartes(n), 'dlRec')).join('')}</table>`;
   h += `<h3>Lots et groupes d'animaux</h3><table class="lots"><tr><th>Lot</th><th>Cartes</th><th>Groupe d'animaux</th><th>Statut</th><th>Côté<span class="pc"> de déchargement</span></th><th>Longueur morte (m)</th></tr>${tri(lots).map(n => ligne('lot', n, groupeDe(n), dist.cartes.filter(c => c.lots.some(x => x.lot === n)).map(c => c.n).join(', ') || 'aucune', 'dlGr')).join('')}</table>
     <p class="petit-gris">Côté et longueur morte : à relever sur l'écran du wagon, menu « Réglage des lots ». La sauvegarde ne les donne pas à l'outil.</p>`;
   if (ed) {
@@ -295,6 +339,7 @@ function referenceActions() {
   // saisie : gardée dans le brouillon jusqu'à « Enregistrer ». Un nom changé redevient « supposé ».
   document.querySelectorAll('#panel [data-nom]').forEach(x => {
     const t = x.dataset.nom, n = x.dataset.n, st = document.querySelector(`#panel [data-st="${t}"][data-n="${n}"]`);
+    const cartes = t === 'seq' && document.querySelector(`#panel [data-cartes="${n}"]`);
     const cote = document.querySelector(`#panel [data-cote="${n}"]`), morte = document.querySelector(`#panel [data-morte="${n}"]`);
     const note = () => {
       if (!brouillonDe()) brouillon = { id: serial, seq: {}, lot: {} };
@@ -302,15 +347,17 @@ function referenceActions() {
       st.disabled = !nom;
       st.options[0].textContent = nom ? 'supposé' : '';
       brouillon[t][n] = { nom, ok: !!(nom && st.value) };
+      if (cartes) brouillon.seq[n].cartes = cartes.value.trim();
       if (t === 'lot') Object.assign(brouillon.lot[n], { cote: cote.value, morte: morte.value.trim() });
       document.getElementById('noms').classList.remove('hidden');
     };
     x.oninput = () => { st.value = ''; note(); };
     st.onchange = note;
+    if (cartes) cartes.oninput = note;
     if (t === 'lot') { cote.onchange = note; morte.oninput = note; }
   });
   document.getElementById('nAnnuler').onclick = () => { brouillon = null; render(); };
-  document.getElementById('nOk').onclick = () => { if (enregistrerNoms()) render(); };
+  document.getElementById('nOk').onclick = fenetreValiderSaisie;
   document.getElementById('dpIn').onchange = async e => {
     const fl = [...e.target.files], ko = [], lu = {};
     e.target.value = '';
